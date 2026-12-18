@@ -204,6 +204,7 @@ details.more a,.place a{color:var(--link)}
     <label class="chip"><input type="checkbox" id="f_t_high" checked><span class="dot" style="background:var(--yes)"></span>High trust</label>
     <label class="chip"><input type="checkbox" id="f_t_medium" checked><span class="dot" style="background:var(--part)"></span>Medium</label>
     <label class="chip"><input type="checkbox" id="f_t_low" checked><span class="dot" style="background:var(--unk)"></span>Low</label>
+    <label class="chip"><input type="checkbox" id="f_t_visitor" checked><span class="dot" style="background:var(--green)"></span>Added by visitors</label>
    </div>
   </div>
   <div class="sec">
@@ -365,7 +366,7 @@ function fmtDate(s){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||'');return m?new
 const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const human=s=>String(s).replace(/\b(\d{4})-(\d{2})(?![\d-])/g,(m,y,mo)=>+mo>=1&&+mo<=12?MON[mo-1]+' '+y:m).replace(/\b(\d{4})-(\d{2})\b/g,'$1–$2').replace(/review\/council/g,'review or council page');
 function nameHtml(d){return d.name_is_guess?`<span class="guess">${esc(d.name)}</span>`:esc(d.name)}
-function tags(d){const e=ENC[d.enclosed];return `<span class="tag ${e[1]}">${e[0]}</span>`+(d.off_leash==='yes'?'<span class="tag">Off-lead</span>':d.off_leash==='likely'?'<span class="tag">Off-lead likely</span>':'')+(d.kind!=='public_dog_area'?`<span class="tag${d.access==='paid'?' paid':''}">${KIND[d.kind]}</span>`:'')+(d.trust==='high'?'<span class="tag y">High trust</span>':d.trust==='low'?'<span class="tag">Low trust</span>':'')+(d.small_dog_safe==='Caution'?'<span class="tag p">Small dogs: caution</span>':d.small_dog_safe==='No'?'<span class="tag n">Not small-dog safe</span>':'')+d.features.map(f=>`<span class="tag">${esc((FEATS.find(x=>x[0]===f)||[f,f])[1])}</span>`).join('')}
+function tags(d){const e=ENC[d.enclosed];return `<span class="tag ${e[1]}">${e[0]}</span>`+(d.user_added?`<span class="tag">Added by a visitor</span>`:'')+(d.pending?`<span class="tag p">Waiting for approval</span>`:'')+(d.off_leash==='yes'?'<span class="tag">Off-lead</span>':d.off_leash==='likely'?'<span class="tag">Off-lead likely</span>':'')+(d.kind!=='public_dog_area'?`<span class="tag${d.access==='paid'?' paid':''}">${KIND[d.kind]}</span>`:'')+(d.trust==='high'?'<span class="tag y">High trust</span>':d.trust==='low'?'<span class="tag">Low trust</span>':'')+(d.small_dog_safe==='Caution'?'<span class="tag p">Small dogs: caution</span>':d.small_dog_safe==='No'?'<span class="tag n">Not small-dog safe</span>':'')+d.features.map(f=>`<span class="tag">${esc((FEATS.find(x=>x[0]===f)||[f,f])[1])}</span>`).join('')}
 const DLAB={size:'Size',fence:'Fence',gates:'Gates',agility:'Agility',water:'Water',parking:'Parking',lighting:'Lighting',separate_small_dog_area:'Small-dog area'};
 const detVal=(k,v)=>k==='size'&&/^\d+(\.\d+)?$/.test(String(v).trim())?`about ${Math.round(+v).toLocaleString('en-GB')} m²`:v;
 function popup(d,inSheet){
@@ -379,13 +380,13 @@ function popup(d,inSheet){
  (d.details?Object.entries(d.details).map(([k,v])=>`<div class="note"><strong>${esc(DLAB[k]||k.replace(/_/g,' ').replace(/^./,c=>c.toUpperCase()))}:</strong> ${esc(detVal(k,v))}</div>`).join(''):'')+
  (/^approx/i.test(d.location_precision||'')?`<div class="note"><strong>Pin is approximate</strong> (${esc(d.location_precision.replace(/^Approx \(|\)$/g,''))})</div>`:'')+
  (d.enclosed_source?`<div class="note">Enclosure: ${esc(d.enclosed_source)}</div>`:'')+
- (d.notes?`<div class="note">"${esc(d.notes)}"</div>`:'')+(d.postcode?`<div class="note">${esc(d.postcode)}</div>`:'')+
+ (d.description?`<div class="desc">${esc(d.description)}</div>`:'')+(d.notes?`<div class="note">"${esc(d.notes)}"</div>`:'')+(d.postcode?`<div class="note">${esc(d.postcode)}</div>`:'')+
  `<details class="more"><summary>Sources and how sure we are</summary>`+
  `<div class="note"><strong>Trust:</strong> ${esc((d.trust||d.confidence||'unknown').replace(/^./,c=>c.toUpperCase()))}${d.last_checked?` · last checked ${esc(fmtDate(d.last_checked))}`:''}</div>`+
  (d.status&&!/^not checked$/i.test(d.status)?`<div class="note"><strong>Status:</strong> ${esc(d.status)}</div>`:'')+
  (d.newest_evidence?`<div class="note"><strong>Latest evidence:</strong> ${esc(human(d.newest_evidence))}</div>`:'')+
  (src.length?'<ul>'+src.map(u=>`<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(host(u))}</a></li>`).join('')+'</ul>':'')+
- `</details></div>`+(window.REPORTS?`<div class="rep" data-id="${esc(d.id)}"></div>`:'')}
+ `</details></div>`+(window.REPORTS?`<div class="pho" data-id="${esc(d.id)}"></div><div class="rep" data-id="${esc(d.id)}"></div>`:'')}
 map.on('popupopen',e=>dispatchEvent(new CustomEvent('placepopup',{detail:{el:e.popup.getElement(),update:()=>{const p=e.popup;p._updateLayout();p._updatePosition();p._adjustPan&&p._adjustPan()}}})));
 let last=[];
 
@@ -465,7 +466,7 @@ mqPhone.addEventListener('change',layout);mqShort.addEventListener('change',layo
 
 // ---- draw markers, list and counts ----
 const pinIcon=d=>L.divIcon({className:'pin'+(d.enclosed==='yes'?' big':'')+(d.access!=='free'?' paid':''),html:`<i style="--c:var(${ENC[d.enclosed][2]})"></i>`,iconSize:[40,40]});
-function activeFilters(){let n=encMode()!=='all'?1:0;['f_public','f_paid','f_open','f_t_high','f_t_medium','f_t_low','f_outside'].forEach(i=>{if(!$(i).checked)n++});FEATS.forEach(([k])=>{if($('ft_'+k).checked)n++});if($('f_borough').value)n++;return n}
+function activeFilters(){let n=encMode()!=='all'?1:0;['f_public','f_paid','f_open','f_t_high','f_t_medium','f_t_low','f_t_visitor','f_outside'].forEach(i=>{if(!$(i).checked)n++});FEATS.forEach(([k])=>{if($('ft_'+k).checked)n++});if($('f_borough').value)n++;if($('f_dist').value)n++;return n}
 function render(fit){
  const r=filtered();last=r;ml.clearLayers();
  const ms=r.map(d=>{const m=L.marker([d.lat,d.lng],{icon:pinIcon(d),enc:d.enclosed,title:d.name,alt:d.name,riseOnHover:true}).bindPopup(()=>popup(d),{maxWidth:320,autoPanPadding:[20,20]});
@@ -531,7 +532,6 @@ function setOrigin(lat,lng,label,here){
  origin={lat,lng};originLabel=label;originLayer.clearLayers();originCircle=null;
  if(here)L.circleMarker([lat,lng],{radius:14,color:'#2a7de1',weight:0,fillColor:'#2a7de1',fillOpacity:.2,interactive:false}).addTo(originLayer);
  L.circleMarker([lat,lng],here?{radius:7,color:'#fff',weight:3,fillColor:'#2a7de1',fillOpacity:1,interactive:false}:{radius:7,color:'#14261b',weight:3,fillColor:'#d4ef3a',fillOpacity:1,interactive:false}).addTo(originLayer);
- if(!$('f_dist').value)$('f_dist').value='3';
  render(false);fitOrigin(here);
 }
 // current location: real GPS where allowed, otherwise tap the map
@@ -551,7 +551,7 @@ map.on('click',e=>{hideSugg();if(picking){pickMode(false);setOrigin(e.latlng.lat
  if(isPhone()&&resState!=='peek')setRes('peek')});
 $('here').addEventListener('click',locate);$('pickcancel').addEventListener('click',()=>pickMode(false));
 const lc=L.control({position:'topleft'});lc.onAdd=()=>{const b=L.DomUtil.create('button','locbtn');b.type='button';b.title='Go to my location';b.setAttribute('aria-label','Go to my location');b.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>';L.DomEvent.on(b,'click',e=>{L.DomEvent.stop(e);locate()});return b};lc.addTo(map);
-function resetFilters(){document.querySelector('input[name=enc][value=all]').checked=true;document.querySelectorAll('#filters input[type=checkbox]').forEach(c=>{c.checked=['f_t_high','f_t_medium','f_t_low','f_public','f_paid','f_open','f_outside'].includes(c.id)});$('f_borough').value='';$('f_dist').value=origin?'3':'';render(!origin);if(origin)fitOrigin(false)}
+function resetFilters(){document.querySelector('input[name=enc][value=all]').checked=true;document.querySelectorAll('#filters input[type=checkbox]').forEach(c=>{c.checked=['f_t_high','f_t_medium','f_t_low','f_t_visitor','f_public','f_paid','f_open','f_outside'].includes(c.id)});$('f_borough').value='';$('f_dist').value='';render(!origin);if(origin)fitOrigin(false)}
 $('reset').addEventListener('click',resetFilters);$('freset').addEventListener('click',resetFilters);
 const cols=['id','kind','name','park','borough','address','lat','lng','enclosed','off_leash','small_dog_safe','access','price','features','website','notes','sources','trust','last_checked','status'];
 $('copy').addEventListener('click',async()=>{const q=v=>{v=Array.isArray(v)?v.join(';'):String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};const csv=[cols.join(','),...last.map(d=>cols.map(c=>q(d[c])).join(','))].join('\n');try{await navigator.clipboard.writeText(csv);toast(`Copied ${last.length} rows`)}catch(e){$('paste').value=csv;$('paste').closest('details').open=true;toast('Copy was blocked, so the CSV is in the box below')}});
@@ -559,11 +559,21 @@ function parseCSV(t){const rows=[];let r=[],f='',q=false;for(let i=0;i<t.length;
 $('load').addEventListener('click',()=>{const t=$('paste').value.trim();try{const arr=t.startsWith('[')?JSON.parse(t):parseCSV(t);const n=arr.map(norm).filter(d=>isFinite(d.lat)&&isFinite(d.lng)&&d.lat);if(!n.length)throw new Error('no rows with lat and lng');n.forEach((d,i)=>{d.id=d.id||'row'+i;d.name=d.name||'Unnamed'});DATA=n;fillBoroughs();render(true);$('loadmsg').textContent=`Loaded ${n.length} places.`}catch(e){$('loadmsg').textContent='Could not read that: '+e.message}});
 layout();
 render(true);
+// small API for community.js (visitor places and photos)
+function boroughAt(lat,lng){const inR=r=>{let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const [yi,xi]=r[i],[yj,xj]=r[j];if((yi>lat)!==(yj>lat)&&lng<(xj-xi)*(lat-yi)/(yj-yi)+xi)c=!c}return c};for(const [n,rings] of BM.B)if(rings.some(r=>inR(dec(r))))return n;return 'Outside London'}
+window.DOGMAP={map,toast,isPhone,boroughAt,data:()=>DATA,
+ add(arr){const ids=new Set(arr.map(a=>a.id));DATA=DATA.filter(d=>!ids.has(d.id)).concat(arr.map(norm));fillBoroughs();render(false)},
+ remove(id){DATA=DATA.filter(d=>d.id!==id);if(selId===id)closeSheet();map.closePopup();render(false)},
+ open(id){const d=DATA.find(x=>x.id===id);if(!d)return false;closeSheet();map.closePopup();map.setView([d.lat,d.lng],Math.max(map.getZoom(),16),{animate:false});setTimeout(()=>{openPlace(d);hl(d.id)},60);return true},
+ closeOverlays(){closeSheet();closeFilters();map.closePopup()},
+ overlay(n,fn){CLOSE[n]=fn;ovOpen(n)},overlayClosed(n){ovClose(n)}};
+dispatchEvent(new Event('dogmapready'));
 // open a shared place link (#p=ID)
 const hp=/^#p=(.+)$/.exec(location.hash);if(hp){const d=DATA.find(x=>x.id===decodeURIComponent(hp[1]));if(d){history.replaceState(null,'',location.pathname+location.search);map.setView([d.lat,d.lng],16,{animate:false});setTimeout(()=>{openPlace(d);hl(d.id)},50)}}
 }
 </script>
 <script src="reports.js"></script>
+<script src="community.js"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>
