@@ -6,7 +6,7 @@ const site = path.resolve(here, '..');
 const www = path.join(here, 'www');
 fs.rmSync(www, { recursive: true, force: true });
 fs.mkdirSync(path.join(www, 'vendor'), { recursive: true });
-for (const f of ['data.js', 'places.js', 'reports-config.js', 'reports.js']) fs.copyFileSync(path.join(site, f), path.join(www, f));
+for (const f of ['data.js', 'places.js', 'reports-config.js', 'reports.js', 'community.js']) fs.copyFileSync(path.join(site, f), path.join(www, f));
 fs.cpSync(path.join(site, 't'), path.join(www, 't'), { recursive: true });
 fs.cpSync(path.join(site, 'vendor'), path.join(www, 'vendor'), { recursive: true });
 const lf = path.join(here, 'node_modules', 'leaflet', 'dist');

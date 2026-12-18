@@ -19,5 +19,12 @@ The `android-app/` folder packages this site as an Android app (Capacitor), with
 ## Reports, owners and admin
 
 - Visitors get an invisible (anonymous) Supabase account the first time they post, so they can edit or delete their own reports later on the same phone or browser. Reinstalling the app or clearing site data loses that link.
-- Database setup: `setup/supabase-reports.sql`, then `setup/supabase-review-owners.sql`. In Supabase, turn on Authentication → Sign In / Providers → "Allow anonymous sign-ins".
-- Admin panel: [admin.html](https://sotnix.github.io/london-dog-parks/admin.html). Sign in with an email and password account that is listed in `public.admins`; you can see every report, hide or unhide it, and delete it.
+- Database setup: `setup/supabase-reports.sql`, then `setup/supabase-review-owners.sql`, then `setup/supabase-community.sql`. In Supabase, turn on Authentication → Sign In / Providers → "Allow anonymous sign-ins".
+- Admin panel: [admin.html](https://sotnix.github.io/london-dog-parks/admin.html). Sign in with an email and password account that is listed in `public.admins`; you can see every report, hide or unhide it, and delete it. The New places and Photos tabs list what visitors added; approve, hide or delete them there.
+
+## Visitor places and photos
+
+- "Add a place" on the map: visitors move the map so the pin sits on the spot, then give a name, type, fence, off-lead, features, description and up to 6 photos. Places get ids like `U12` and show with an "Added by a visitor" tag and their own trust filter.
+- Anyone can add photos to any place. Photos are shrunk on the device (1280 px main, 360 px thumbnail, location data removed) and stored in the public Supabase Storage bucket `photos`.
+- New places and photos wait for admin approval; the poster sees their own straight away and can edit or delete them. An owner's edit to an approved place sends it back for approval. To publish without approval, change `community_auto_approve()` in `setup/supabase-community.sql` to return true.
+- Comments: a report no longer needs a status, so visitors can leave a plain comment.

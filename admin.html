@@ -4,10 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>Admin · London dog parks reports</title>
+<title>Admin · London dog parks</title>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f6f7f2,#0f1a14);--panel:light-dark(#fff,#16241c);--ink:light-dark(#14261b,#e8efe9);--mute:light-dark(#5a6b60,#9fb2a6);--green:#1f5c3a;--line:light-dark(#d9e1db,#2a3d31);--yes:#1f8a4c;--part:#e08a1e;--no:#c8402f}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif}
 header{background:var(--green);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 header h1{font:700 18px system-ui,sans-serif;margin:0;flex:1}
@@ -33,11 +34,18 @@ tr.hidden td{opacity:.55}
 .muted{color:var(--mute);font-size:12px}
 .acts{display:flex;gap:6px;flex-wrap:wrap}
 .err{color:var(--no)}
+.tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}.tabs button[aria-selected=true]{background:var(--green);color:#fff;border-color:var(--green)}
+.badge[hidden]{display:none}.badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:999px;background:var(--part);color:#fff;font-size:11px;margin-left:4px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.ph{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}.ph img{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:var(--line)}.ph .b{padding:8px;display:grid;gap:4px}
+.ph.hidden img{opacity:.4}
+.tag.pend{background:var(--part);color:#fff;border-color:var(--part)}
+.desc{white-space:pre-wrap}
 @media (max-width:700px){thead{display:none}table,tbody,tr,td{display:block}tr{border-bottom:2px solid var(--line)}td{border:0;padding:4px 10px}}
 </style>
 </head>
 <body>
-<header><h1>Reports admin</h1><a href="./">Open map</a><button id="out" hidden>Sign out</button></header>
+<header><h1>London dog parks admin</h1><a href="./">Open map</a><button id="out" hidden>Sign out</button></header>
 <main>
   <form id="login" class="card login" hidden>
     <b>Admin sign in</b>
@@ -47,6 +55,10 @@ tr.hidden td{opacity:.55}
     <span id="lmsg" class="muted"></span>
   </form>
   <section id="app" hidden>
+    <div class="tabs" role="tablist"><button data-tab="reports" aria-selected="true">Comments &amp; reports</button><button data-tab="places" aria-selected="false">New places<span class="badge" id="b_places" hidden></span></button><button data-tab="photos" aria-selected="false">Photos<span class="badge" id="b_photos" hidden></span></button></div>
+    <section id="t_places" hidden><div class="bar"><select id="pshow"><option value="pending">Waiting for approval</option><option value="all">All</option><option value="live">Approved and visible</option><option value="hidden">Hidden</option></select><button id="preload">Refresh</button></div><div class="stats" id="pstats"></div><table><thead><tr><th>When</th><th>Place</th><th>Details</th><th>By</th><th></th></tr></thead><tbody id="prows"></tbody></table></section>
+    <section id="t_photos" hidden><div class="bar"><select id="fshow"><option value="pending">Waiting for approval</option><option value="all">All</option><option value="live">Approved and visible</option><option value="hidden">Hidden</option></select><button id="freload">Refresh</button></div><div class="stats" id="fstats"></div><div class="grid" id="frows"></div></section>
+    <section id="t_reports">
     <div class="bar">
       <input type="search" id="q" placeholder="Search place, comment or name">
       <select id="show"><option value="all">All reports</option><option value="visible">Visible only</option><option value="hidden">Hidden only</option></select>
@@ -55,6 +67,7 @@ tr.hidden td{opacity:.55}
     <div class="stats" id="stats"></div>
     <table><thead><tr><th>When</th><th>Place</th><th>Report</th><th>By</th><th></th></tr></thead><tbody id="rows"></tbody></table>
     <p><button id="more" hidden>Load older</button></p>
+    </section>
   </section>
   <p id="msg" class="muted"></p>
 </main>
@@ -65,9 +78,10 @@ tr.hidden td{opacity:.55}
 (() => {
 const C = window.REPORTS, $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const ST = { still_there: ['Still there', 'ok'], fenced: ['Fully fenced', 'ok'], gate_broken: ['Gate or fence broken', 'warn'], not_fenced: ['Not fenced', 'bad'], closed: ['Closed or gone', 'bad'], other: ['Other', ''] };
+const ST = { still_there: ['Still there', 'ok'], fenced: ['Fully fenced', 'ok'], gate_broken: ['Gate or fence broken', 'warn'], not_fenced: ['Not fenced', 'bad'], closed: ['Closed or gone', 'bad'], other: ['Other', ''], comment: ['Comment', ''] };
 const PLACES = Object.fromEntries((window.DOGPARKS || []).map(p => [p.id, p]));
-const placeName = id => PLACES[id] ? `${PLACES[id].name}${PLACES[id].borough ? ' · ' + PLACES[id].borough : ''}` : id;
+const UP = {};
+const placeName = id => UP[id] ? `${UP[id].name} (added by a visitor)` : PLACES[id] ? `${PLACES[id].name}${PLACES[id].borough ? ' · ' + PLACES[id].borough : ''}` : id;
 const when = t => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 if (!C || !window.supabase) { $('#msg').textContent = 'Reports are not set up.'; return; }
 // Separate storage from the map so the admin login never mixes with a visitor account.
@@ -81,7 +95,7 @@ async function start() {
   const { data: ok, error } = await sb.rpc('is_admin');
   if (error || !ok) { await sb.auth.signOut(); return showLogin('This account is not an admin.'); }
   $('#login').hidden = true; $('#app').hidden = false; $('#out').hidden = false;
-  rows = []; done = false; await more();
+  rows = []; done = false; await loadUP(); await loadPhotos(); renderUP(); await more();
 }
 function showLogin(m) { $('#app').hidden = true; $('#out').hidden = true; $('#login').hidden = false; $('#lmsg').textContent = m || ''; }
 
@@ -131,6 +145,96 @@ $('#rows').addEventListener('click', async e => {
     rows = rows.filter(x => x.id !== id); render();
   }
 });
+// ---- tabs ----
+document.querySelector('.tabs').addEventListener('click', e => {
+  const b = e.target.closest('button[data-tab]'); if (!b) return;
+  document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-selected', x === b));
+  for (const t of ['reports', 'places', 'photos']) $('#t_' + t).hidden = t !== b.dataset.tab;
+});
+const stateOf = r => r.hidden ? 'hidden' : r.approved ? 'live' : 'pending';
+const keep = (r, f) => f === 'all' || stateOf(r) === f;
+const stateTag = r => r.hidden ? '<span class="tag">hidden</span>' : r.approved ? '<span class="tag ok">live</span>' : '<span class="tag pend">waiting</span>';
+const badge = (id, n) => { $(id).hidden = !n; $(id).textContent = n; };
+const LAB = { yes: 'Fully fenced', partial: 'Partly fenced', no: 'Not fenced', unknown: 'Fence not sure' };
+const KIND = { public_dog_area: 'Dog area in a park', private_secure_field: 'Paid secure field', open_off_lead_space: 'Open off-lead space' };
+
+// ---- visitor places ----
+let places = [];
+async function loadUP() {
+  const { data, error } = await sb.from('user_places').select('id,name,description,lat,lng,enclosed,off_lead,kind,features,nickname,user_id,approved,hidden,created_at,updated_at').order('created_at', { ascending: false }).limit(1000);
+  if (error) { $('#pstats').textContent = 'Could not load places: ' + error.message; return; }
+  places = data; places.forEach(p => UP['U' + p.id] = p); renderUP();
+}
+function renderUP() {
+  const f = $('#pshow').value, list = places.filter(r => keep(r, f));
+  badge('#b_places', places.filter(r => stateOf(r) === 'pending').length);
+  $('#pstats').textContent = `${places.length} visitor places · ${list.length} shown`;
+  $('#prows').innerHTML = list.map(p => `<tr data-id="${p.id}" class="${p.hidden ? 'hidden' : ''}">
+    <td>${esc(when(p.created_at))}${p.updated_at ? `<div class="muted">edited ${esc(when(p.updated_at))}</div>` : ''}</td>
+    <td><b>${esc(p.name)}</b> ${stateTag(p)}<div class="muted">U${p.id} · <a href="./#p=U${p.id}" target="_blank" rel="noopener">open on map</a> · <a href="https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}" target="_blank" rel="noopener">satellite</a></div><div class="muted">${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}</div></td>
+    <td>${esc(KIND[p.kind] || p.kind)} · ${esc(LAB[p.enclosed] || p.enclosed)} · off-lead: ${esc(p.off_lead)}${p.features?.length ? `<div class="muted">${esc(p.features.join(', ').replace(/_/g, ' '))}</div>` : ''}${p.description ? `<div class="desc">${esc(p.description)}</div>` : ''}${photos.filter(x => x.place_id === 'U' + p.id).length ? `<div class="muted">${photos.filter(x => x.place_id === 'U' + p.id).length} photo(s) in the Photos tab</div>` : ''}</td>
+    <td>${esc(p.nickname || '—')}<div class="muted">${p.user_id ? 'device ' + esc(p.user_id.slice(0, 8)) : 'no account'}</div></td>
+    <td><div class="acts">${p.approved ? '<button data-a="unap">Unapprove</button>' : '<button data-a="ap" class="primary">Approve</button>'}<button data-a="hide">${p.hidden ? 'Unhide' : 'Hide'}</button><button data-a="del" class="danger">Delete</button></div></td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nothing here.</td></tr>';
+}
+$('#prows').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const id = +b.closest('tr').dataset.id, p = places.find(x => x.id === id), acts = b.parentElement;
+  const set = async v => { b.disabled = true; const { data, error } = await sb.from('user_places').update(v).eq('id', id).select('approved,hidden'); if (error || !data?.length) { $('#msg').textContent = 'Could not change it: ' + (error?.message || 'not allowed'); b.disabled = false; return; } Object.assign(p, data[0]); renderUP(); };
+  if (b.dataset.a === 'ap') {
+    await set({ approved: true });
+    // approving a place also approves the photos that came with it
+    const ids = photos.filter(x => x.place_id === 'U' + id && !x.approved && !x.hidden).map(x => x.id);
+    if (ids.length) { const { data } = await sb.from('photos').update({ approved: true }).in('id', ids).select('id,approved'); (data || []).forEach(d => Object.assign(photos.find(x => x.id === d.id), d)); renderPhotos(); }
+  }
+  else if (b.dataset.a === 'unap') set({ approved: false });
+  else if (b.dataset.a === 'hide') set({ hidden: !p.hidden });
+  else if (b.dataset.a === 'del') acts.innerHTML = '<span class="muted">Delete the place and its photos?</span><button data-a="yes" class="danger">Delete</button><button data-a="no">Keep</button>';
+  else if (b.dataset.a === 'no') renderUP();
+  else if (b.dataset.a === 'yes') {
+    acts.innerHTML = '<span class="muted">Deleting…</span>';
+    for (const ph of photos.filter(x => x.place_id === 'U' + id)) await delPhoto(ph);
+    const { data, error } = await sb.from('user_places').delete().eq('id', id).select('id');
+    if (error || !data?.length) { $('#msg').textContent = 'Could not delete: ' + (error?.message || 'not allowed'); renderUP(); return; }
+    places = places.filter(x => x.id !== id); renderUP(); renderPhotos();
+  }
+});
+$('#pshow').addEventListener('change', renderUP);
+$('#preload').addEventListener('click', loadUP);
+
+// ---- photos ----
+const PUB = C.url.replace(/\/$/, '') + '/storage/v1/object/public/photos/';
+let photos = [];
+async function loadPhotos() {
+  const { data, error } = await sb.from('photos').select('id,place_id,path,caption,nickname,user_id,approved,hidden,created_at').order('created_at', { ascending: false }).limit(1000);
+  if (error) { $('#fstats').textContent = 'Could not load photos: ' + error.message; return; }
+  photos = data; renderPhotos();
+}
+async function delPhoto(ph) {
+  const { data, error } = await sb.from('photos').delete().eq('id', ph.id).select('id');
+  if (error || !data?.length) return false;
+  await sb.storage.from('photos').remove([ph.path, ph.path.replace(/\.jpg$/, '.t.jpg')]);
+  photos = photos.filter(x => x.id !== ph.id); return true;
+}
+function renderPhotos() {
+  const f = $('#fshow').value, list = photos.filter(r => keep(r, f));
+  badge('#b_photos', photos.filter(r => stateOf(r) === 'pending').length);
+  $('#fstats').textContent = `${photos.length} photos · ${list.length} shown`;
+  $('#frows').innerHTML = list.map(p => `<div class="ph${p.hidden ? ' hidden' : ''}" data-id="${p.id}"><a href="${PUB + esc(p.path)}" target="_blank" rel="noopener"><img src="${PUB + esc(p.path.replace(/\.jpg$/, '.t.jpg'))}" onerror="if(!this.dataset.f){this.dataset.f=1;this.src=this.parentNode.href}" alt="" loading="lazy"></a><div class="b"><div>${stateTag(p)} <b>${esc(placeName(p.place_id))}</b></div>${p.caption ? `<div>${esc(p.caption)}</div>` : ''}<div class="muted">${esc(when(p.created_at))} · ${esc(p.nickname || 'no name')} · ${p.user_id ? 'device ' + esc(p.user_id.slice(0, 8)) : ''}</div><div class="acts">${p.approved ? '<button data-a="unap">Unapprove</button>' : '<button data-a="ap" class="primary">Approve</button>'}<button data-a="hide">${p.hidden ? 'Unhide' : 'Hide'}</button><button data-a="del" class="danger">Delete</button></div></div></div>`).join('') || '<p class="muted">Nothing here.</p>';
+}
+$('#frows').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const id = +b.closest('.ph').dataset.id, p = photos.find(x => x.id === id), acts = b.parentElement;
+  const set = async v => { b.disabled = true; const { data, error } = await sb.from('photos').update(v).eq('id', id).select('approved,hidden'); if (error || !data?.length) { $('#msg').textContent = 'Could not change it: ' + (error?.message || 'not allowed'); b.disabled = false; return; } Object.assign(p, data[0]); renderPhotos(); };
+  if (b.dataset.a === 'ap') set({ approved: true });
+  else if (b.dataset.a === 'unap') set({ approved: false });
+  else if (b.dataset.a === 'hide') set({ hidden: !p.hidden });
+  else if (b.dataset.a === 'del') acts.innerHTML = '<span class="muted">Delete for good?</span><button data-a="yes" class="danger">Delete</button><button data-a="no">Keep</button>';
+  else if (b.dataset.a === 'no') renderPhotos();
+  else if (b.dataset.a === 'yes') { acts.innerHTML = '<span class="muted">Deleting…</span>'; if (!(await delPhoto(p))) $('#msg').textContent = 'Could not delete that photo.'; renderPhotos(); }
+});
+$('#fshow').addEventListener('change', renderPhotos);
+$('#freload').addEventListener('click', loadPhotos);
+
 $('#q').addEventListener('input', render);
 $('#show').addEventListener('change', render);
 $('#reload').addEventListener('click', () => { rows = []; done = false; more(); });
