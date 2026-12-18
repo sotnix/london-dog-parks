@@ -30,7 +30,7 @@ const nice = e => {
 };
 
 const st = document.createElement('style');
-st.textContent = `.rep{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}.rep h4{margin:0 0 4px;font:600 13px Inter,sans-serif}.rep .rl{max-height:170px;overflow:auto;font-size:13px}.rep .ri{padding:4px 0;border-bottom:1px dashed var(--line)}.rep .ri b.ok{color:var(--yes)}.rep .ri b.warn{color:var(--part)}.rep .ri b.bad{color:var(--no)}.rep .mine{background:color-mix(in srgb,var(--green) 8%,transparent);border-radius:6px;padding:4px 6px}.rep .acts{display:flex;gap:10px;margin-top:2px}.rep .acts button,.rep .linkbtn{background:none;border:0;padding:0;min-height:0;margin:0;color:var(--green);font:600 12px Inter,sans-serif;cursor:pointer;text-decoration:underline}.rep .acts button.del{color:var(--no)}.rep .opts{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}.rep .opts label{border:1px solid var(--line);border-radius:999px;padding:3px 9px;font-size:12px;cursor:pointer}.rep .opts input{position:absolute;opacity:0}.rep .opts label:has(input:checked){background:var(--green);color:#fff;border-color:var(--green)}.rep textarea,.rep input[type=text]{width:100%;font:14px Inter,sans-serif;border:1px solid var(--line);border-radius:6px;padding:6px;background:var(--bg);color:var(--ink);margin-top:4px}.rep textarea{min-height:54px}.rep .hp{position:absolute;left:-9999px}.rep form button[type=submit]{min-height:34px;margin-top:6px;background:var(--green);color:#fff;border:0}.rep .msg{font-size:12px;color:var(--mute)}`;
+st.textContent = `.rep{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}.rep h4{margin:0 0 4px;font:600 13px Inter,sans-serif}.rep .rl{max-height:170px;overflow:auto;font-size:13px}.rep .ri{padding:4px 0;border-bottom:1px dashed var(--line)}.rep .ri b.ok{color:var(--yes)}.rep .ri b.warn{color:var(--part)}.rep .ri b.bad{color:var(--no)}.rep .mine{background:color-mix(in srgb,var(--green) 8%,transparent);border-radius:6px;padding:4px 6px}.rep .acts{display:flex;gap:16px;margin-top:2px}.rep .acts button,.rep .linkbtn{min-height:36px!important}.rep summary{min-height:44px;display:flex;align-items:center}.rep .acts button,.rep .linkbtn{background:none;border:0;padding:0;min-height:0;margin:0;color:var(--green);font:600 12px Inter,sans-serif;cursor:pointer;text-decoration:underline}.rep .acts button.del{color:var(--no)}.rep .opts{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}.rep .opts label{border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer;min-height:40px;display:inline-flex;align-items:center}.rep .opts input{position:absolute;opacity:0}.rep .opts label:has(input:checked){background:var(--green);color:#fff;border-color:var(--green)}.rep textarea,.rep input[type=text]{width:100%;font:14px Inter,sans-serif;border:1px solid var(--line);border-radius:6px;padding:6px;background:var(--bg);color:var(--ink);margin-top:4px}.rep textarea{min-height:54px}.rep .hp{position:absolute;left:-9999px}.rep form button[type=submit]{min-height:44px;padding:6px 18px;margin-top:6px;background:var(--green);color:#fff;border:0}.rep .msg{font-size:12px;color:var(--mute)}`;
 document.head.append(st);
 
 let me = null; // current user id, if this device has an account
@@ -62,7 +62,7 @@ async function load(el, id) {
   const { data: a, error } = await sb.from('reports')
     .select('id,status,comment,nickname,created_at,updated_at,user_id')
     .eq('place_id', id).order('created_at', { ascending: false }).limit(30);
-  if (error) { l.innerHTML = '<div class="msg">Reports could not be loaded right now.</div>'; upd(); return; }
+  if (error) { l.innerHTML = '<div class="msg">Reports could not be loaded. Check your connection. <button type="button" class="linkbtn retry">Try again</button></div>'; l.querySelector('.retry').addEventListener('click', () => { l.textContent = 'Loading reports…'; load(el, id); }); upd(); return; }
   el._rows = a;
   l.innerHTML = a.length ? a.map(x => {
     const s = ST[x.status] || ST.other, mine = me && x.user_id === me;
@@ -113,7 +113,7 @@ function mount(el) {
   if (el.dataset.ready) return;
   el.dataset.ready = 1;
   const n = 'r' + Math.random().toString(36).slice(2, 8);
-  el.innerHTML = `<h4>Visitor reports</h4><div class="rl"></div><details><summary style="cursor:pointer;margin-top:6px;font-weight:600">Add a report</summary><form>${formHtml(n)}</form></details>`;
+  el.innerHTML = `<h4>Visitor reports</h4><div class="rl"></div><details><summary style="cursor:pointer;margin-top:6px;font-weight:600;color:var(--link,var(--green))">Add a report</summary><form>${formHtml(n)}</form></details>`;
   el.querySelector('details').addEventListener('toggle', () => upd());
   const f = el.querySelector('details form'), m = f.querySelector('.msg'), t0 = Date.now();
   f.querySelector('input.nick').value = localStorage.getItem(NICK) || '';
