@@ -17,7 +17,7 @@ create index if not exists reports_place_idx on public.reports (place_id, create
 
 -- Fill ip_hash from the visitor's address (stored only as a salted hash) and limit posting speed.
 create or replace function public.reports_before_insert() returns trigger
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, extensions as $$
 declare
   hdrs json := coalesce(nullif(current_setting('request.headers', true), '')::json, '{}'::json);
   ip   text := coalesce(hdrs->>'cf-connecting-ip', split_part(hdrs->>'x-forwarded-for', ',', 1), 'unknown');
@@ -42,6 +42,7 @@ end $$;
 drop trigger if exists reports_before_insert on public.reports;
 create trigger reports_before_insert before insert on public.reports
   for each row execute function public.reports_before_insert();
+revoke execute on function public.reports_before_insert() from public, anon, authenticated;
 
 -- Row level security: anyone may add a report and read visible ones; nobody else may change anything.
 alter table public.reports enable row level security;
