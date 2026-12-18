@@ -3,8 +3,8 @@
 // New places and photos are stored in Supabase (tables user_places and photos, bucket "photos");
 // setup/supabase-community.sql decides whether they wait for an admin's approval.
 (() => {
-const C = window.REPORTS, sb = window.REPORTS_CLIENT;
-if (!C || !sb) return;
+const C = window.REPORTS, sb = window.REPORTS_CLIENT, AUTH = window.LDP_AUTH;
+if (!C || !sb || !AUTH) return;
 const PUB = C.url.replace(/\/$/, '') + '/storage/v1/object/public/photos/';
 const MAXF = 6; // photos per upload
 const thumbOf = p => p.replace(/\.jpg$/, '.t.jpg'); // small copy shown in the photo strip
@@ -34,7 +34,7 @@ st.textContent = `
 .linkb.del{color:var(--no)}
 .addph{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);font:600 14px Inter,sans-serif;cursor:pointer;color:var(--ink)}
 .addph input{position:absolute;width:1px;height:1px;opacity:0}
-.phform{margin-top:6px;display:grid;gap:6px}
+.phform{margin-top:6px;display:grid;gap:6px}.phform[hidden]{display:none}
 .phform .prev{display:flex;gap:4px;flex-wrap:wrap}.phform .prev img{width:56px;height:56px;object-fit:cover;border-radius:6px}
 .cm input[type=text],.cm textarea,.phform input[type=text]{width:100%;font:14px Inter,sans-serif;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--bg);color:var(--ink)}
 .pri2{background:var(--green)!important;color:#fff!important;border-color:var(--green)!important;font-weight:600}
@@ -69,15 +69,11 @@ body.picking #sheet,body.picking .legend,body.picking .addctl{display:none}
 `;
 document.head.append(st);
 
-let me = null;
-sb.auth.getSession().then(({ data }) => { me = data.session?.user?.id || null; });
-sb.auth.onAuthStateChange((_e, s) => { me = s?.user?.id || null; });
-async function account() {
-  const { data } = await sb.auth.getSession();
-  if (data.session) return (me = data.session.user.id);
-  const r = await sb.auth.signInAnonymously();
-  if (r.error) throw new Error('Could not set up posting on this device. Please try again later.');
-  return (me = r.data.user.id);
+let me = AUTH.id();
+// posting needs a signed-in email account (reports.js shows the sign-in box)
+async function account(why) {
+  if (!(await AUTH.signIn(why))) throw new Error('Sign in to post.');
+  return (me = AUTH.id());
 }
 const dm = () => window.DOGMAP;
 const toast = t => dm()?.toast(t, 4000);
@@ -99,7 +95,7 @@ async function shrink(src, max, q = 0.82) {
   return b;
 }
 async function uploadPhotos(placeId, files, caption, nickname, progress) {
-  const uid = await account();
+  const uid = await account('to add photos');
   let ok = 0; const errs = [];
   for (const [i, f] of files.entries()) {
     progress?.(`Uploading photo ${i + 1} of ${files.length}…`);
@@ -127,6 +123,7 @@ async function deletePhoto(p) {
 
 // ---------- photo strip in each place's details ----------
 async function loadPhotos(el) {
+  me = AUTH.id();
   const id = el.dataset.id, g = el.querySelector('.pg');
   const { data, error } = await sb.from('photos').select('id,path,caption,nickname,user_id,approved,hidden,created_at').eq('place_id', id).order('created_at', { ascending: false }).limit(40);
   if (error) { g.innerHTML = '<span class="msg">Photos could not be loaded.</span>'; el._upd(); return; }
@@ -167,6 +164,12 @@ function mountPhotos(el, upd) {
     <form class="phform" hidden><div class="prev"></div><input type="text" class="cap" maxlength="200" placeholder="Caption (optional, no links)" aria-label="Caption"><input type="text" class="nick" maxlength="40" placeholder="Your name (optional)" aria-label="Your name"><div class="row2"><button type="submit" class="pri2">Upload</button><button type="button" class="linkb cancel">Cancel</button><span class="msg st"></span></div></form>`;
   const inp = el.querySelector('input[type=file]'), f = el.querySelector('.phform'), out = el.querySelector('.out');
   let files = [];
+  inp.addEventListener('click', e => {
+    if (AUTH.signedIn()) return;
+    e.preventDefault();
+    out.textContent = 'Sign in to add photos.';
+    setTimeout(async () => { if (await AUTH.signIn('to add photos')) { out.textContent = ''; try { inp.click(); } catch (_) { out.textContent = 'Signed in. Tap Add photos again.'; } } });
+  });
   inp.addEventListener('change', () => {
     files = [...inp.files].filter(x => /^image\//.test(x.type) || !x.type).slice(0, MAXF);
     inp.value = '';
@@ -243,6 +246,7 @@ function toPlace(r) {
 }
 let shown = new Set();
 async function loadPlaces() {
+  me = AUTH.id();
   const { data, error } = await sb.from('user_places').select('id,name,description,lat,lng,enclosed,off_lead,kind,features,nickname,user_id,approved,hidden,created_at,updated_at').order('id').limit(2000);
   if (error) return;
   const list = data.filter(r => !r.hidden || r.user_id === me).map(toPlace);
@@ -255,7 +259,8 @@ async function loadPlaces() {
 
 // ---------- add a place: 1) put the cross on the spot 2) fill in the form ----------
 const CROSS = '<svg class="cross" viewBox="0 0 44 44" aria-hidden="true"><path d="M22 2c-8 0-14 6-14 14 0 10 14 26 14 26s14-16 14-26c0-8-6-14-14-14z" fill="#1f5c3a" stroke="#fff" stroke-width="2"/><circle cx="22" cy="16" r="5" fill="#d4ef3a"/></svg>';
-function startPick() {
+async function startPick() {
+  if (!AUTH.signedIn() && !(await AUTH.signIn('to add a place'))) return;
   const D = dm(), map = D.map;
   D.closeOverlays();
   document.body.classList.add('picking');
@@ -328,11 +333,11 @@ function placeForm(d, at) {
     const b = f.querySelector('button[type=submit]'); b.disabled = true; s.textContent = 'Saving…';
     if (v.nickname) localStorage.setItem(NICK, v.nickname);
     try {
-      await account();
+      await account(edit ? 'to edit your place' : 'to add a place');
       let id;
       if (edit) {
         const { data, error } = await sb.from('user_places').update(v).eq('id', d.dbid).select('id,approved');
-        if (error) throw error; if (!data?.length) throw new Error('You can only edit places added on this device.');
+        if (error) throw error; if (!data?.length) throw new Error('You can only edit places you added.');
         id = d.id; AUTO = data[0].approved;
       } else {
         const { data, error } = await sb.from('user_places').insert({ ...v, lat: +pos.lat.toFixed(6), lng: +pos.lng.toFixed(6) }).select('id,approved').single();
@@ -358,6 +363,8 @@ function init() {
   ctl.onAdd = () => { const b = L.DomUtil.create('button', 'addctl'); b.type = 'button'; b.innerHTML = '<span aria-hidden="true" style="font-size:20px;line-height:1">+</span>Add a place'; L.DomEvent.disableClickPropagation(b); b.addEventListener('click', startPick); return b; };
   ctl.addTo(D.map);
   loadPlaces();
+  // someone signed in or out: show their own pending places and photos, hide the last person's
+  addEventListener('ldpauth', () => { me = AUTH.id(); loadPlaces(); document.querySelectorAll('.pho[data-ready]').forEach(el => { ownBox(el); loadPhotos(el); }); });
   addEventListener('placepopup', e => { const el = e.detail.el?.querySelector('.pho[data-id]'); if (el) mountPhotos(el, e.detail.update); });
 }
 if (window.DOGMAP) init(); else addEventListener('dogmapready', init, { once: true });
