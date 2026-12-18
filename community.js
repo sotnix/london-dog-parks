@@ -241,7 +241,7 @@ function toPlace(r) {
     access: r.kind === 'private_secure_field' ? 'paid' : 'free', features: r.features || [], trust: 'visitor', confidence: 'low',
     notes: '', sources: [], user_added: true, user_id: r.user_id, pending: !r.approved, hidden_by_admin: r.hidden,
     enclosed_source: 'as described by the visitor who added it' + (r.nickname ? ` (${r.nickname})` : ''),
-    last_checked: (r.updated_at || r.created_at || '').slice(0, 10)
+    added_on: (r.updated_at || r.created_at || '').slice(0, 10)
   };
 }
 let shown = new Set();
