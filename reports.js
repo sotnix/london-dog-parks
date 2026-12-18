@@ -102,6 +102,7 @@ function askDelete(el, id, row) {
   acts.innerHTML = '<span class="msg">Delete this report?</span><button type="button" class="del yes">Delete</button><button type="button" class="no">Keep</button>';
   acts.querySelector('.no').addEventListener('click', () => load(el, id));
   acts.querySelector('.yes').addEventListener('click', async () => {
+    await new Promise(r => setTimeout(r));
     acts.innerHTML = '<span class="msg">Deleting…</span>';
     const { data, error } = await sb.from('reports').delete().eq('id', row.id).select('id');
     if (error || !data?.length) { acts.innerHTML = '<span class="msg">Could not delete it. Try again later.</span>'; return; }
@@ -121,8 +122,9 @@ function mount(el) {
   el.querySelector('.rl').addEventListener('click', e => {
     const btn = e.target.closest('button'); if (!btn) return;
     const row = (el._rows || []).find(r => String(r.id) === btn.closest('.ri')?.dataset.rid); if (!row) return;
-    if (btn.classList.contains('ed')) editRow(el, id, row);
-    else if (btn.classList.contains('del') && !btn.classList.contains('yes')) askDelete(el, id, row);
+    // change the DOM after the click finishes, or Leaflet treats it as a map click and closes the popup
+    if (btn.classList.contains('ed')) setTimeout(() => editRow(el, id, row));
+    else if (btn.classList.contains('del') && !btn.classList.contains('yes')) setTimeout(() => askDelete(el, id, row));
   });
   f.addEventListener('submit', async e => {
     e.preventDefault();

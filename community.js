@@ -142,11 +142,13 @@ function ownBox(el) {
   if (!d || !d.user_added || !me || d.user_id !== me) { box.hidden = true; return; }
   box.hidden = false;
   box.innerHTML = `You added this place${d.pending ? '. Only you can see it until it is approved' : ''}. <span class="row2"><button type="button" class="linkb edp">Edit details</button><button type="button" class="linkb del delp">Delete place</button></span>`;
-  box.querySelector('.edp').addEventListener('click', () => placeForm(d));
-  box.querySelector('.delp').addEventListener('click', () => {
+  // Leaflet closes a popup when the clicked element is no longer in the page, so change the DOM after the click finishes
+  box.querySelector('.edp').addEventListener('click', () => setTimeout(() => placeForm(d)));
+  box.querySelector('.delp').addEventListener('click', () => setTimeout(() => {
     box.innerHTML = 'Delete this place and its photos? <button type="button" class="linkb del yes">Delete</button> <button type="button" class="linkb no">Keep</button>';
-    box.querySelector('.no').addEventListener('click', () => ownBox(el));
+    box.querySelector('.no').addEventListener('click', () => setTimeout(() => ownBox(el)));
     box.querySelector('.yes').addEventListener('click', async () => {
+      await new Promise(r => setTimeout(r));
       box.textContent = 'Deleting…';
       const ph = (await sb.from('photos').select('id,path').eq('place_id', d.id)).data || [];
       for (const p of ph) await deletePhoto(p);
@@ -154,7 +156,7 @@ function ownBox(el) {
       if (error || !data?.length) { box.textContent = 'Could not delete it. Try again later.'; return; }
       dm().remove(d.id); toast('Place deleted');
     });
-  });
+  }));
 }
 function mountPhotos(el, upd) {
   el._upd = upd || (() => {});
@@ -175,7 +177,7 @@ function mountPhotos(el, upd) {
     f.querySelector('.st').textContent = (inp.files?.length > MAXF ? `Only the first ${MAXF} will be added. ` : '') + 'Photos are shrunk and location data is removed before upload.';
     el._upd();
   });
-  f.querySelector('.cancel').addEventListener('click', () => { f.hidden = true; files = []; el._upd(); });
+  f.querySelector('.cancel').addEventListener('click', () => setTimeout(() => { f.hidden = true; files = []; el._upd(); }));
   f.addEventListener('submit', async e => {
     e.preventDefault();
     const b = f.querySelector('button[type=submit]'), s = f.querySelector('.st');
@@ -191,7 +193,7 @@ function mountPhotos(el, upd) {
     finally { b.disabled = false; }
   });
   el.querySelector('.pg').addEventListener('error', e => { const i = e.target; if (i.dataset?.full && i.src !== i.dataset.full) i.src = i.dataset.full; }, true);
-  el.querySelector('.pg').addEventListener('click', e => { const t = e.target.closest('.th'); if (t) lightbox(el, +t.dataset.i); });
+  el.querySelector('.pg').addEventListener('click', e => { const t = e.target.closest('.th'); if (t) setTimeout(() => lightbox(el, +t.dataset.i)); });
   ownBox(el);
   loadPhotos(el);
 }
