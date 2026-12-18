@@ -9,6 +9,7 @@ on:
       - 'data.js'
       - 'places.js'
       - 'reports.js'
+      - 'community.js'
       - 'reports-config.js'
       - 'vendor/**'
       - 't/**'
@@ -19,6 +20,7 @@ on:
       - 'index.html'
       - 'places.js'
       - 'reports.js'
+      - 'community.js'
       - '.github/workflows/android.yml'
   workflow_dispatch:
 

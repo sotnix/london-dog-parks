@@ -58,7 +58,46 @@ const authErr = e => {
   return 'Could not sign in. Check your connection and try again.';
 };
 const LAST = 'ldp-email';
-let dialog = null;
+let dialog = null, oauthDone = null;
+
+// ---------- Google sign-in ----------
+// Website: Supabase sends the person to Google and back to this page, and the client picks up the session.
+// App: Google refuses sign-in inside an app's web view, so it opens in a browser tab (@capacitor/browser)
+// and comes back to the app through the io.github.sotnix.londondogparks://auth link (AndroidManifest.xml).
+const APP_BACK = 'io.github.sotnix.londondogparks://auth';
+const Cap = window.Capacitor, native = !!Cap?.isNativePlatform?.();
+async function google(st) {
+  st.textContent = 'Opening Google…';
+  if (!native) {
+    const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
+    if (error) st.textContent = 'Google sign-in is not available right now. Use your email instead.';
+    return; // the page moves to Google
+  }
+  const { data, error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: APP_BACK, skipBrowserRedirect: true } });
+  if (error || !data?.url) { st.textContent = 'Google sign-in is not available right now. Use your email instead.'; return; }
+  await Cap.Plugins.Browser.open({ url: data.url, presentationStyle: 'popover' });
+  st.textContent = 'Finish signing in with Google in the browser.';
+}
+if (native && Cap.Plugins?.App) Cap.Plugins.App.addListener('appUrlOpen', async ({ url }) => {
+  if (!url || !url.startsWith(APP_BACK)) return;
+  try { await Cap.Plugins.Browser?.close(); } catch (_) {}
+  const u = new URL(url.replace(/^[^:]+:\/\//, 'https://x/')), p = new URLSearchParams(u.hash.slice(1) || u.search.slice(1));
+  let r = { error: { message: p.get('error_description') || 'no tokens' } };
+  if (p.get('access_token')) r = await sb.auth.setSession({ access_token: p.get('access_token'), refresh_token: p.get('refresh_token') });
+  else if (p.get('code')) r = await sb.auth.exchangeCodeForSession(p.get('code'));
+  if (r.error) { window.DOGMAP?.toast('Google sign-in did not finish. Please try again.'); return; }
+  setUser(r.data.session);
+  window.DOGMAP?.toast('Signed in as ' + (r.data.session?.user?.email || 'you'));
+  oauthDone?.(true);
+});
+// back on the website after Google
+if (!native && /[#&](access_token|error_description)=/.test(location.hash)) {
+  const err = /error_description=([^&]+)/.exec(location.hash);
+  if (err) { setTimeout(() => window.DOGMAP?.toast('Google sign-in did not finish: ' + decodeURIComponent(err[1].replace(/\+/g, ' ')), 6000), 800); history.replaceState(null, '', location.pathname + location.search); }
+  else sb.auth.getSession().then(({ data }) => { if (data.session?.user?.email) setTimeout(() => window.DOGMAP?.toast('Signed in as ' + data.session.user.email), 800); });
+}
+const GOOGLE = !!C.google;
+const GLOGO = '<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.9 6.2C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.6c0-1.6-.1-3.1-.4-4.6H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C1 16.5 0 20.1 0 24s1 7.5 2.6 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.1-13.5-9.9l-7.9 6.2C6.6 42.6 14.6 48 24 48z"/></svg>';
 function signIn(why) {
   if (user) return Promise.resolve(true);
   if (dialog) return dialog;
@@ -66,8 +105,8 @@ function signIn(why) {
     const w = document.createElement('div'); w.className = 'au';
     w.innerHTML = `<form class="au-box" role="dialog" aria-modal="true" aria-labelledby="au_t" novalidate>
       <h2 id="au_t">Sign in ${esc(why || 'to post')}</h2>
-      <div class="msg">Anyone can look at the map. To post, sign in with your email. We email you a code, so there is no password. Your email is never shown to others.</div>
-      <div class="s1"><label for="au_e">Email</label><input id="au_e" type="email" autocomplete="email" inputmode="email" maxlength="200" required value="${esc(localStorage.getItem(LAST) || '')}">
+      <div class="msg">Anyone can look at the map. To post, sign in${GOOGLE ? ' with Google or' : ''} with your email. Your email is never shown to others.</div>
+      <div class="s1">${GOOGLE ? `<button type="button" class="au-g">${GLOGO}Continue with Google</button><div class="au-or"><span>or get a code by email</span></div>` : '<div class="msg">We email you a code, so there is no password.</div>'}<label for="au_e">Email</label><input id="au_e" type="email" autocomplete="email" inputmode="email" maxlength="200" required value="${esc(localStorage.getItem(LAST) || '')}">
         <div class="row"><button type="submit" class="au-go">Email me a code</button><button type="button" class="linkbtn cx">Cancel</button></div></div>
       <div class="s2" hidden><div class="sent"></div><label for="au_c">Code</label><input id="au_c" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" pattern="[0-9]*">
         <div class="row"><button type="button" class="au-go ok">Sign in</button><button type="button" class="linkbtn again">Send a new code</button><button type="button" class="linkbtn other">Use a different email</button><button type="button" class="linkbtn cx">Cancel</button></div></div>
@@ -75,7 +114,9 @@ function signIn(why) {
     document.body.append(w);
     const f = w.querySelector('form'), st = f.querySelector('.st'), $e = f.querySelector('#au_e'), $c = f.querySelector('#au_c');
     let email = '', step = 1;
-    const finish = ok => { if (!w.isConnected) return; w.remove(); dialog = null; window.DOGMAP?.overlayClosed('signin'); done(ok); };
+    const finish = ok => { if (!w.isConnected) return; w.remove(); dialog = null; oauthDone = null; window.DOGMAP?.overlayClosed('signin'); done(ok); };
+    oauthDone = finish;
+    f.querySelector('.au-g')?.addEventListener('click', () => google(st));
     window.DOGMAP?.overlay('signin', () => finish(false));
     f.querySelectorAll('.cx').forEach(b => b.addEventListener('click', () => finish(false)));
     w.addEventListener('click', e => { if (e.target === w) finish(false); });
@@ -124,6 +165,8 @@ ast.textContent = `.au{position:fixed;inset:0;z-index:7000;background:#0008;disp
 .au-box #au_c{letter-spacing:4px;font-size:20px}.au-box .row{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:12px}
 .au-box .msg{font-size:13px;color:var(--mute,#555)}.au-box .st{margin-top:8px;color:var(--ink,#111)}
 .au-box .linkbtn,.rep .gate .linkbtn{background:none;border:0;padding:0;min-height:36px;color:var(--green);font:600 13px Inter,sans-serif;text-decoration:underline;cursor:pointer}
+.au-g{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px;margin-top:12px;background:#fff!important;color:#1f1f1f!important;border:1px solid #747775;border-radius:999px;font:600 15px Inter,sans-serif;cursor:pointer}
+.au-or{display:flex;align-items:center;gap:10px;margin:14px 0 0;color:var(--mute,#555);font-size:12px}.au-or:before,.au-or:after{content:"";flex:1;border-top:1px solid var(--line,#ccc)}
 .au-go{min-height:44px;padding:6px 18px;background:var(--green,#2e7d4f)!important;color:#fff!important;border:0;border-radius:999px;font:600 14px Inter,sans-serif;cursor:pointer}`;
 document.head.append(ast);
 
