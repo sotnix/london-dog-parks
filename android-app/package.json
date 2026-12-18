@@ -9,8 +9,11 @@
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",
+    "@capacitor/app": "^9.0.2",
     "@capacitor/cli": "^9.2.0",
     "@capacitor/core": "^9.2.0",
-    "leaflet": "1.9.4"
+    "@capacitor/share": "^9.0.2",
+    "leaflet": "1.9.4",
+    "leaflet.markercluster": "^1.5.3"
   }
 }

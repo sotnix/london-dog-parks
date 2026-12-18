@@ -2,5 +2,13 @@
   "appId": "io.github.sotnix.londondogparks",
   "appName": "London Dog Parks",
   "webDir": "www",
-  "android": { "allowMixedContent": false }
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK",
+      "initialViewportFitValueHint": "cover"
+    }
+  }
 }

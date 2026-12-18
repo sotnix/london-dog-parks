@@ -7,6 +7,7 @@ on:
       - 'android-app/**'
       - 'index.html'
       - 'data.js'
+      - 'places.js'
       - 'reports.js'
       - 'reports-config.js'
       - 'vendor/**'
@@ -15,6 +16,9 @@ on:
   pull_request:
     paths:
       - 'android-app/**'
+      - 'index.html'
+      - 'places.js'
+      - 'reports.js'
       - '.github/workflows/android.yml'
   workflow_dispatch:
 
