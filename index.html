@@ -144,6 +144,7 @@ textarea{width:100%;min-height:120px;font:13px ui-monospace,monospace;border:1px
 </div>
 <div id="toast" role="status"></div>
 <script src="data.js"></script>
+<script src="reports-config.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
@@ -255,7 +256,8 @@ function popup(d){
  (d.newest_evidence?`<div class="note"><strong>Newest evidence:</strong> ${esc(d.newest_evidence)}</div>`:'')+
  `<div class="row" style="gap:10px;margin-top:6px"><a href="${g}" target="_blank" rel="noopener">Google Maps</a>`+
  d.sources.filter(u=>/^https?:\/\//.test(u)).map((u,i)=>`<a href="${esc(u)}" target="_blank" rel="noopener">Source ${i+1}${(()=>{try{return ' ('+new URL(u).hostname.replace(/^www\./,'')+')'}catch(e){return ''}})()}</a>`).join('')+
- (d.website?`<a href="${esc(d.website)}" target="_blank" rel="noopener">Website</a>`:'')+`</div>`}
+ (d.website?`<a href="${esc(d.website)}" target="_blank" rel="noopener">Website</a>`:'')+`</div>`+(window.REPORTS?`<div class="rep" data-id="${esc(d.id)}"></div>`:'')}
+map.on('popupopen',e=>dispatchEvent(new CustomEvent('placepopup',{detail:{el:e.popup.getElement(),update:()=>{const p=e.popup;p._updateLayout();p._updatePosition();p._adjustPan&&p._adjustPan()}}})));
 let last=[];
 function render(fit){
  const r=filtered();last=r;ml.clearLayers();
@@ -318,6 +320,7 @@ $('load').addEventListener('click',()=>{const t=$('paste').value.trim();try{cons
 render(true);
 }
 </script>
+<script src="reports.js"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>
