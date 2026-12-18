@@ -18,12 +18,18 @@ The `android-app/` folder packages this site as an Android app (Capacitor), with
 
 ## Reports, owners and admin
 
-- Anyone can read the map, comments and approved photos without an account. Posting a comment or report, adding photos or adding a place needs sign-in with an email code (no password). The same account works on the website and in the app, so people can edit or delete their own posts from any device.
+- Anyone can read the map, comments and approved photos without an account. Posting a comment or report, adding photos or adding a place needs sign-in: "Continue with Google", or an email code (no password) as a backup. The Google button appears by itself once Google is switched on in Supabase. The same account works on the website and in the app, so people can edit or delete their own posts from any device.
 - Database setup: `setup/supabase-reports.sql`, then `setup/supabase-review-owners.sql`, then `setup/supabase-community.sql`, then `setup/supabase-require-sign-in.sql`.
-- Supabase settings for sign-in:
+- Google sign-in setup (once):
+  1. In [Google Cloud](https://console.cloud.google.com/), create a project, then open Google Auth Platform → Get started: app name "London Dog Parks", your email as support and contact email, audience External.
+  2. Google Auth Platform → Audience → Publish app, so anyone with a Google account can sign in (only the basic email and profile are asked for, so Google doesn't need to review it).
+  3. Google Auth Platform → Clients → Create client → Web application. Authorized JavaScript origins: `https://sotnix.github.io`. Authorized redirect URIs: `https://reduhdwzvyqahqyborzd.supabase.co/auth/v1/callback`. Copy the Client ID and Client secret.
+  4. Supabase → Authentication → Sign In / Providers → Google: turn on, paste the Client ID and secret, save.
+  5. Supabase → Authentication → URL Configuration: Site URL `https://sotnix.github.io/london-dog-parks/`, and Redirect URLs must include `https://sotnix.github.io/london-dog-parks/**` and `io.github.sotnix.londondogparks://auth` (the app comes back through this link; it opens Google in a browser tab because Google blocks sign-in inside app web views).
+- Email-code setup:
   - Authentication → Emails → SMTP Settings: set up custom SMTP (for example Resend, Brevo or Postmark). Supabase's built-in sender only emails members of your Supabase team and only a few emails an hour, so visitors can't sign in without it.
   - Authentication → Emails → Templates → Magic Link: include the code, for example `<p>Your sign-in code: <b>{{ .Token }}</b></p>` (the app has no link handling, so it needs the code; on the website the link also works).
-  - Authentication → URL Configuration: Site URL `https://sotnix.github.io/london-dog-parks/`, and add the same address with `**` at the end to Redirect URLs.
+  - Authentication → URL Configuration: Site URL `https://sotnix.github.io/london-dog-parks/`.
   - Authentication → Sign In / Providers: Email on. "Allow anonymous sign-ins" can be turned off; the site no longer uses it.
 - Admin panel: [admin.html](https://sotnix.github.io/london-dog-parks/admin.html). Sign in with an email and password account that is listed in `public.admins`; you can see every report, hide or unhide it, and delete it. The New places and Photos tabs list what visitors added; approve, hide or delete them there.
 
