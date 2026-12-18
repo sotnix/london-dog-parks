@@ -1,0 +1,64 @@
+name: Build Android app
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android-app/**'
+      - 'index.html'
+      - 'data.js'
+      - 'reports.js'
+      - 'reports-config.js'
+      - 'vendor/**'
+      - 't/**'
+      - '.github/workflows/android.yml'
+  pull_request:
+    paths:
+      - 'android-app/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: android-app/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: node prepare-www.mjs
+      - run: npx cap sync android
+      - name: Build APK
+        working-directory: android-app/android
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../london-dog-parks.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: london-dog-parks-apk
+          path: android-app/london-dog-parks.apk
+      - name: Publish to the "Android app" release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view android --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create android --repo "$GITHUB_REPOSITORY" --title "Android app" \
+              --notes "Latest Android build of the London dog parks map. Download london-dog-parks.apk on your phone and open it to install."
+          gh release upload android london-dog-parks.apk --clobber --repo "$GITHUB_REPOSITORY"

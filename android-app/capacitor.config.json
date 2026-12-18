@@ -1,0 +1,6 @@
+{
+  "appId": "io.github.sotnix.londondogparks",
+  "appName": "London Dog Parks",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}

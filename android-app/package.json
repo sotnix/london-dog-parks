@@ -1,0 +1,16 @@
+{
+  "name": "london-dog-parks-app",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Android app for the London dog parks map (Capacitor)",
+  "scripts": {
+    "www": "node prepare-www.mjs",
+    "sync": "node prepare-www.mjs && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/cli": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "leaflet": "1.9.4"
+  }
+}
