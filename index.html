@@ -107,6 +107,14 @@ textarea{width:100%;min-height:120px;font:13px ui-monospace,monospace;border:1px
    </div>
   </div>
   <div class="sec">
+   <h2>How sure we are</h2>
+   <div class="chips">
+    <label class="chip"><input type="checkbox" id="f_t_high" checked><span class="dot" style="background:var(--yes)"></span>High trust</label>
+    <label class="chip"><input type="checkbox" id="f_t_medium" checked><span class="dot" style="background:var(--part)"></span>Medium</label>
+    <label class="chip"><input type="checkbox" id="f_t_low" checked><span class="dot" style="background:var(--unk)"></span>Low</label>
+   </div>
+  </div>
+  <div class="sec">
    <h2>Features</h2>
    <div class="chips" id="featchips"></div>
   </div>
@@ -118,13 +126,12 @@ textarea{width:100%;min-height:120px;font:13px ui-monospace,monospace;border:1px
    </div>
    <div class="chips" style="margin-top:8px">
     <label class="chip"><input type="checkbox" id="f_outside" checked>Include just outside London</label>
-    <label class="chip"><input type="checkbox" id="f_conf">Hide low-confidence entries</label>
    </div>
    <div class="row" style="margin-top:8px"><button id="reset" type="button">Reset filters</button><button id="copy" type="button">Copy results as CSV</button></div>
   </div>
   <ol id="list"></ol>
   <div class="sec note">
-   <p><strong>About this data.</strong> 165 places compiled from OpenStreetMap, council pages, dog-walking guides, DogPack and secure-field directories, each with its sources and a confidence rating. "Likely enclosed" means a source suggests a fence but nobody has confirmed every gate. Some pins are approximate (park centre or postcode); the popup says so. Paid secure fields need booking; prices are as listed by the source and may have changed. Postcode search uses the postcode district (the first half), so distances are accurate to about 1 km.</p>
+   <p><strong>About this data.</strong> 166 places compiled from OpenStreetMap, council pages, dog-walking guides, DogPack and secure-field directories, each with its sources, a trust level (how sure we are it exists and is as described) and the date it was last checked. "Likely enclosed" means a source suggests a fence but nobody has confirmed every gate. Some pins are approximate (park centre or postcode); the popup says so. Paid secure fields need booking; prices are as listed by the source and may have changed. Postcode search uses the postcode district (the first half), so distances are accurate to about 1 km.</p>
    <details><summary>Load your own dataset</summary>
     <p>Paste CSV or JSON with these columns: id, kind, name, host_park, borough, address, lat, lon, enclosed (yes / likely / partial / no / unknown), off_lead, small_dog_safe, cost (Free / Paid), price, features (separated by ;), website, notes, sources, confidence.</p>
     <textarea id="paste" aria-label="Dataset to load"></textarea>
@@ -225,14 +232,15 @@ function filtered(){
   if(feats.some(f=>!d.features.includes(f)))return false;
   if(b&&d.borough!==b)return false;
   if(!$('f_outside').checked&&/^Outside/.test(d.borough))return false;
-  if($('f_conf').checked&&d.confidence==='low')return false;
+  const tr=d.trust||d.confidence;if(tr&&$('f_t_'+tr)&&!$('f_t_'+tr).checked)return false;
   return true});
  r.forEach(d=>d._km=origin?distKm(origin,d):null);
  if(origin){if(dmax)r=r.filter(d=>d._km<=dmax);r.sort((a,b)=>a._km-b._km)}
  else r.sort((a,b)=>(a.enclosed!=='yes')-(b.enclosed!=='yes')||a.borough.localeCompare(b.borough)||a.name.localeCompare(b.name));
  return r}
+function fmtDate(s){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||'');return m?new Date(+m[1],m[2]-1,+m[3]).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):s}
 function nameHtml(d){return d.name_is_guess?`<span class="guess">${esc(d.name)}</span>`:esc(d.name)}
-function tags(d){const e=ENC[d.enclosed];return `<span class="tag ${e[1]}">${e[0]}</span>`+(d.off_leash==='yes'?'<span class="tag">Off-lead</span>':d.off_leash==='likely'?'<span class="tag">Off-lead likely</span>':'')+(d.kind!=='public_dog_area'?`<span class="tag${d.access==='paid'?' paid':''}">${KIND[d.kind]}</span>`:'')+(d.small_dog_safe==='Caution'?'<span class="tag p">Small dogs: caution</span>':d.small_dog_safe==='No'?'<span class="tag n">Not small-dog safe</span>':'')+d.features.map(f=>`<span class="tag">${esc((FEATS.find(x=>x[0]===f)||[f,f])[1])}</span>`).join('')}
+function tags(d){const e=ENC[d.enclosed];return `<span class="tag ${e[1]}">${e[0]}</span>`+(d.off_leash==='yes'?'<span class="tag">Off-lead</span>':d.off_leash==='likely'?'<span class="tag">Off-lead likely</span>':'')+(d.kind!=='public_dog_area'?`<span class="tag${d.access==='paid'?' paid':''}">${KIND[d.kind]}</span>`:'')+(d.trust==='high'?'<span class="tag y">High trust</span>':d.trust==='low'?'<span class="tag">Low trust</span>':'')+(d.small_dog_safe==='Caution'?'<span class="tag p">Small dogs: caution</span>':d.small_dog_safe==='No'?'<span class="tag n">Not small-dog safe</span>':'')+d.features.map(f=>`<span class="tag">${esc((FEATS.find(x=>x[0]===f)||[f,f])[1])}</span>`).join('')}
 function popup(d){
  const g=`https://www.google.com/maps/search/?api=1&query=${d.lat},${d.lng}`;
  return `<h3>${nameHtml(d)}</h3><div class="note">${esc([d.park,d.borough].filter(Boolean).join(' · '))}${d._km!=null?` · ${d._km.toFixed(1)} km away`:''}</div><div>${tags(d)}</div>`+
@@ -242,7 +250,10 @@ function popup(d){
  (/^approx/i.test(d.location_precision||'')?`<div class="note"><strong>Pin is approximate</strong> (${esc(d.location_precision.replace(/^Approx \(|\)$/g,''))})</div>`:'')+
  (d.enclosed_source?`<div class="note">Enclosure: ${esc(d.enclosed_source)}</div>`:'')+
  (d.notes?`<div class="note">"${esc(d.notes)}"</div>`:'')+(d.postcode?`<div class="note">${esc(d.postcode)}</div>`:'')+
- `<div class="note">Confidence: ${esc(d.confidence||'unknown')}</div><div class="row" style="gap:10px;margin-top:6px"><a href="${g}" target="_blank" rel="noopener">Google Maps</a>`+
+ `<div class="note"><strong>Trust:</strong> ${esc((d.trust||d.confidence||'unknown').replace(/^./,c=>c.toUpperCase()))}${d.last_checked?` · last checked ${esc(fmtDate(d.last_checked))}`:''}</div>`+
+ (d.status&&!/^not checked$/i.test(d.status)?`<div class="note"><strong>Status:</strong> ${esc(d.status)}</div>`:'')+
+ (d.newest_evidence?`<div class="note"><strong>Newest evidence:</strong> ${esc(d.newest_evidence)}</div>`:'')+
+ `<div class="row" style="gap:10px;margin-top:6px"><a href="${g}" target="_blank" rel="noopener">Google Maps</a>`+
  d.sources.filter(u=>/^https?:\/\//.test(u)).map((u,i)=>`<a href="${esc(u)}" target="_blank" rel="noopener">Source ${i+1}${(()=>{try{return ' ('+new URL(u).hostname.replace(/^www\./,'')+')'}catch(e){return ''}})()}</a>`).join('')+
  (d.website?`<a href="${esc(d.website)}" target="_blank" rel="noopener">Website</a>`:'')+`</div>`}
 let last=[];
@@ -299,8 +310,8 @@ $('here').addEventListener('click',locate);$('pickcancel').addEventListener('cli
 const lc=L.control({position:'topleft'});lc.onAdd=()=>{const b=L.DomUtil.create('button','locbtn');b.type='button';b.title='Go to my location';b.setAttribute('aria-label','Go to my location');b.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>';L.DomEvent.on(b,'click',e=>{L.DomEvent.stop(e);locate()});return b};lc.addTo(map);
 $('go').addEventListener('click',search);$('q').addEventListener('keydown',e=>{if(e.key==='Enter')search()});
 $('q').addEventListener('search',()=>{if(!$('q').value)search()});
-$('reset').addEventListener('click',()=>{document.querySelectorAll('aside input[type=checkbox]').forEach(c=>{c.checked=['f_enc_likely','f_enc_part','f_enc_unk','f_enc_no','f_public','f_paid','f_open','f_outside'].includes(c.id);c.disabled=false});$('f_borough').value='';$('f_dist').value='';$('q').value='';origin=null;originLayer.clearLayers();render(true)});
-const cols=['id','kind','name','park','borough','address','lat','lng','enclosed','off_leash','small_dog_safe','access','price','features','website','notes','sources','confidence'];
+$('reset').addEventListener('click',()=>{document.querySelectorAll('aside input[type=checkbox]').forEach(c=>{c.checked=['f_t_high','f_t_medium','f_t_low','f_enc_likely','f_enc_part','f_enc_unk','f_enc_no','f_public','f_paid','f_open','f_outside'].includes(c.id);c.disabled=false});$('f_borough').value='';$('f_dist').value='';$('q').value='';origin=null;originLayer.clearLayers();render(true)});
+const cols=['id','kind','name','park','borough','address','lat','lng','enclosed','off_leash','small_dog_safe','access','price','features','website','notes','sources','trust','last_checked','status'];
 $('copy').addEventListener('click',async()=>{const q=v=>{v=Array.isArray(v)?v.join(';'):String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};const csv=[cols.join(','),...last.map(d=>cols.map(c=>q(d[c])).join(','))].join('\n');try{await navigator.clipboard.writeText(csv);toast(`Copied ${last.length} rows`)}catch(e){$('paste').value=csv;$('paste').closest('details').open=true;toast('Copy was blocked, so the CSV is in the box below')}});
 function parseCSV(t){const rows=[];let r=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c=='"'){if(t[i+1]=='"'){f+='"';i++}else q=false}else f+=c}else if(c=='"')q=true;else if(c==','){r.push(f);f=''}else if(c=='\n'||c=='\r'){if(c=='\r'&&t[i+1]=='\n')i++;r.push(f);rows.push(r);r=[];f=''}else f+=c}if(f||r.length){r.push(f);rows.push(r)}const h=rows.shift().map(s=>s.trim().toLowerCase().replace(/\s+/g,'_'));return rows.filter(x=>x.some(Boolean)).map(x=>Object.fromEntries(h.map((k,i)=>[k,x[i]])))}
 $('load').addEventListener('click',()=>{const t=$('paste').value.trim();try{const arr=t.startsWith('[')?JSON.parse(t):parseCSV(t);const n=arr.map(norm).filter(d=>isFinite(d.lat)&&isFinite(d.lng)&&d.lat);if(!n.length)throw new Error('no rows with lat and lng');n.forEach((d,i)=>{d.id=d.id||'row'+i;d.name=d.name||'Unnamed'});DATA=n;fillBoroughs();render(true);$('loadmsg').textContent=`Loaded ${n.length} places.`}catch(e){$('loadmsg').textContent='Could not read that: '+e.message}});
