@@ -71,8 +71,28 @@ textarea{width:100%;min-height:120px;font:13px ui-monospace,monospace;border:1px
  #app{display:flex;flex-direction:column;height:auto}
  #mapwrap{order:-1;height:58vh}
  aside{border:0;overflow:visible}
- h1{font-size:22px}
+ h1{font-size:20px;flex:1 1 100%}
+ header{padding:8px 12px;gap:8px}
+ #q{flex:1 1 auto;min-height:40px;padding:8px 12px;font-size:16px}
+ #go{padding:6px 12px}#here{padding:6px 10px}
+ #mapwrap{height:calc(100dvh - 210px);min-height:320px}
+ .legend{font-size:11px;line-height:1.5;padding:6px 8px}
 }
+#sheet{display:none}
+@media(max-width:760px){
+ #sheet{position:fixed;left:0;right:0;bottom:0;z-index:1500;background:var(--panel);color:var(--ink);border-radius:16px 16px 0 0;box-shadow:0 -4px 18px #0004;max-height:62dvh;overflow:auto;padding:0 16px calc(16px + env(safe-area-inset-bottom));font-size:15px;overscroll-behavior:contain}
+ #sheet.open{display:block}
+ #sheet .sh-top{position:sticky;top:0;background:var(--panel);display:flex;justify-content:center;padding:8px 0 4px;z-index:1}
+ #sheet .sh-top::before{content:"";width:40px;height:5px;border-radius:3px;background:var(--line)}
+ #sheet .sh-close{position:absolute;right:-6px;top:4px;min-height:40px;width:40px;padding:0;border:0;background:transparent;font-size:26px;line-height:1;color:var(--mute)}
+ #sheet h3{font:700 19px/1.25 Rubik,sans-serif;margin:0 40px 4px 0}
+ #sheet .note{font-size:14px;margin-top:3px}
+ #sheet a{color:var(--green)}
+ #sheet .row a{display:inline-block;padding:6px 0}
+ body.sheet-open .legend{display:none}
+}
+.legend summary{cursor:pointer;font-weight:600;list-style:none}.legend summary::-webkit-details-marker{display:none}
+.legend details:not([open]) summary::after{content:" ▸"}.legend details[open] summary{margin-bottom:2px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -220,7 +240,7 @@ const Street=L.GridLayer.extend({createTile(c,done){const cv=document.createElem
 let streets=null;
 fetch('t/index.json').then(r=>r.ok?r.json():null).then(j=>{if(!j)return;VT.idx=j;map.createPane('streets').style.zIndex=250;streets=new Street({pane:'streets',maxNativeZoom:16,maxZoom:19,updateWhenZooming:false,keepBuffer:3}).addTo(map);document.getElementById('map').classList.add('hasstreets');map.setMaxZoom(18)}).catch(()=>{});
 const showLabels=()=>{const z=map.getZoom();labels.forEach(t=>z>=10.5&&z<13?t.addTo(map):t.remove())};map.on('zoomend',showLabels);showLabels();
-const legend=L.control({position:'bottomright'});legend.onAdd=()=>{const d=L.DomUtil.create('div','legend');d.innerHTML=Object.values(ENC).map(([l,,v])=>`<div><span class="dot" style="background:var(${v})"></span> ${l}</div>`).join('')+'<div><span class="dot" style="background:#fff;border:2px solid #14261b"></span> Paid secure field (dark ring)</div>';return d};legend.addTo(map);
+const legend=L.control({position:'bottomright'});legend.onAdd=()=>{const d=L.DomUtil.create('div','legend');L.DomEvent.disableClickPropagation(d);d.innerHTML=`<details${innerWidth>760?' open':''}><summary>Key</summary>`+Object.values(ENC).map(([l,,v])=>`<div><span class="dot" style="background:var(${v})"></span> ${l}</div>`).join('')+'<div><span class="dot" style="background:#fff;border:2px solid #14261b"></span> Paid secure field (dark ring)</div></details>';return d};legend.addTo(map);
 const ml=L.layerGroup().addTo(map);let originLayer=L.layerGroup().addTo(map);const markers={};
 
 function distKm(a,b){const R=6371,r=Math.PI/180,dl=(b.lat-a.lat)*r,dn=(b.lng-a.lng)*r;const h=Math.sin(dl/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
@@ -260,18 +280,33 @@ function popup(d){
  (d.website?`<a href="${esc(d.website)}" target="_blank" rel="noopener">Website</a>`:'')+`</div>`+(window.REPORTS?`<div class="rep" data-id="${esc(d.id)}"></div>`:'')}
 map.on('popupopen',e=>dispatchEvent(new CustomEvent('placepopup',{detail:{el:e.popup.getElement(),update:()=>{const p=e.popup;p._updateLayout();p._updatePosition();p._adjustPan&&p._adjustPan()}}})));
 let last=[];
+const isPhone=()=>matchMedia('(max-width:760px)').matches;
+const sheet=document.createElement('div');sheet.id='sheet';sheet.setAttribute('role','dialog');sheet.setAttribute('aria-label','Place details');document.body.append(sheet);
+function closeSheet(){sheet.classList.remove('open');document.body.classList.remove('sheet-open')}
+function openPlace(d){
+ if(!isPhone()){markers[d.id]?.openPopup();return}
+ map.closePopup();
+ sheet.innerHTML='<div class="sh-top"><button type="button" class="sh-close" aria-label="Close">×</button></div>'+popup(d);
+ sheet.querySelector('.sh-close').addEventListener('click',closeSheet);
+ sheet.scrollTop=0;sheet.classList.add('open');document.body.classList.add('sheet-open');
+ dispatchEvent(new CustomEvent('placepopup',{detail:{el:sheet,update:()=>{}}}));
+ // keep the tapped pin visible above the sheet
+ requestAnimationFrame(()=>{const mr=$('map').getBoundingClientRect(),sr=sheet.getBoundingClientRect(),pt=map.latLngToContainerPoint([d.lat,d.lng]);
+  const visH=Math.max(120,Math.min(mr.height,sr.top-mr.top));map.panBy([pt.x-mr.width/2,pt.y-visH/2],{animate:true})});
+}
+addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 function render(fit){
  const r=filtered();last=r;ml.clearLayers();
  for(const d of r){const e=ENC[d.enclosed];const ring=d.access!=='free';
-  const m=L.circleMarker([d.lat,d.lng],{radius:d.enclosed==='yes'?9:7,color:ring?'#14261b':'#fff',weight:ring?3:2,fillColor:css(e[2]),fillOpacity:.95}).bindPopup(()=>popup(d)).addTo(ml);
-  m.on('click',()=>hl(d.id));markers[d.id]=m}
+  const m=L.circleMarker([d.lat,d.lng],{radius:d.enclosed==='yes'?9:7,color:ring?'#14261b':'#fff',weight:ring?3:2,fillColor:css(e[2]),fillOpacity:.95}).bindPopup(()=>popup(d),{maxWidth:320,autoPanPadding:[20,20]}).addTo(ml);
+  m.off('click',m._openPopup,m);m.on('click',()=>{openPlace(d);hl(d.id)});markers[d.id]=m}
  const enc=r.filter(d=>d.enclosed==='yes').length;
  $('stats').innerHTML=`<b>${r.length}</b> dog areas shown · <b>${enc}</b> fully enclosed${origin?`<br>Nearest to <strong>${esc(originLabel)}</strong>`:''}`;
  $('list').innerHTML=r.map(d=>`<li class="it" data-id="${esc(d.id)}" tabindex="0"><h3><span class="dot" style="background:var(${ENC[d.enclosed][2]})"></span>${nameHtml(d)}</h3><div class="meta">${esc([d.park&&!d.name.includes(d.park)?d.park:'',d.borough].filter(Boolean).join(' · '))}${d._km!=null?` · <strong>${d._km.toFixed(1)} km</strong>`:''}</div><div>${tags(d)}</div></li>`).join('')||'<li class="sec note">No dog areas match these filters. Try turning on "Not recorded" or widening the distance.</li>';
  if(fit&&r.length){const pts=r.map(d=>[d.lat,d.lng]);if(origin)pts.push([origin.lat,origin.lng]);map.fitBounds(pts,{padding:[30,30],maxZoom:15})}
 }
-function hl(id){document.querySelectorAll('li.it.on').forEach(e=>e.classList.remove('on'));const li=document.querySelector(`li.it[data-id="${CSS.escape(id)}"]`);if(li){li.classList.add('on');li.scrollIntoView({block:'nearest'})}}
-$('list').addEventListener('click',e=>{const li=e.target.closest('li.it');if(!li)return;const d=DATA.find(x=>x.id===li.dataset.id);map.setView([d.lat,d.lng],Math.max(map.getZoom(),15));markers[d.id]?.openPopup();hl(d.id);if(innerWidth<760)$('mapwrap').scrollIntoView({behavior:'smooth'})});
+function hl(id){document.querySelectorAll('li.it.on').forEach(e=>e.classList.remove('on'));const li=document.querySelector(`li.it[data-id="${CSS.escape(id)}"]`);if(li){li.classList.add('on');if(!isPhone())li.scrollIntoView({block:'nearest'})}}
+$('list').addEventListener('click',e=>{const li=e.target.closest('li.it');if(!li)return;const d=DATA.find(x=>x.id===li.dataset.id);map.setView([d.lat,d.lng],Math.max(map.getZoom(),15));hl(d.id);if(isPhone())$('mapwrap').scrollIntoView({behavior:'smooth'});openPlace(d)});
 $('list').addEventListener('keydown',e=>{if(e.key==='Enter')e.target.click()});
 document.querySelector('aside').addEventListener('change',e=>{if(e.target.id==='f_enc_only'){['f_enc_likely','f_enc_part','f_enc_unk','f_enc_no'].forEach(i=>$(i).disabled=e.target.checked)}if(e.target.id!=='paste')render(true)});
 
