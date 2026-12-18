@@ -465,7 +465,7 @@ mqPhone.addEventListener('change',layout);mqShort.addEventListener('change',layo
 
 // ---- draw markers, list and counts ----
 const pinIcon=d=>L.divIcon({className:'pin'+(d.enclosed==='yes'?' big':'')+(d.access!=='free'?' paid':''),html:`<i style="--c:var(${ENC[d.enclosed][2]})"></i>`,iconSize:[40,40]});
-function activeFilters(){let n=encMode()!=='all'?1:0;['f_public','f_paid','f_open','f_t_high','f_t_medium','f_t_low','f_outside'].forEach(i=>{if(!$(i).checked)n++});FEATS.forEach(([k])=>{if($('ft_'+k).checked)n++});if($('f_borough').value)n++;return n}
+function activeFilters(){let n=encMode()!=='all'?1:0;['f_public','f_paid','f_open','f_t_high','f_t_medium','f_t_low','f_outside'].forEach(i=>{if(!$(i).checked)n++});FEATS.forEach(([k])=>{if($('ft_'+k).checked)n++});if($('f_borough').value)n++;if($('f_dist').value)n++;return n}
 function render(fit){
  const r=filtered();last=r;ml.clearLayers();
  const ms=r.map(d=>{const m=L.marker([d.lat,d.lng],{icon:pinIcon(d),enc:d.enclosed,title:d.name,alt:d.name,riseOnHover:true}).bindPopup(()=>popup(d),{maxWidth:320,autoPanPadding:[20,20]});
@@ -531,7 +531,6 @@ function setOrigin(lat,lng,label,here){
  origin={lat,lng};originLabel=label;originLayer.clearLayers();originCircle=null;
  if(here)L.circleMarker([lat,lng],{radius:14,color:'#2a7de1',weight:0,fillColor:'#2a7de1',fillOpacity:.2,interactive:false}).addTo(originLayer);
  L.circleMarker([lat,lng],here?{radius:7,color:'#fff',weight:3,fillColor:'#2a7de1',fillOpacity:1,interactive:false}:{radius:7,color:'#14261b',weight:3,fillColor:'#d4ef3a',fillOpacity:1,interactive:false}).addTo(originLayer);
- if(!$('f_dist').value)$('f_dist').value='3';
  render(false);fitOrigin(here);
 }
 // current location: real GPS where allowed, otherwise tap the map
@@ -551,7 +550,7 @@ map.on('click',e=>{hideSugg();if(picking){pickMode(false);setOrigin(e.latlng.lat
  if(isPhone()&&resState!=='peek')setRes('peek')});
 $('here').addEventListener('click',locate);$('pickcancel').addEventListener('click',()=>pickMode(false));
 const lc=L.control({position:'topleft'});lc.onAdd=()=>{const b=L.DomUtil.create('button','locbtn');b.type='button';b.title='Go to my location';b.setAttribute('aria-label','Go to my location');b.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>';L.DomEvent.on(b,'click',e=>{L.DomEvent.stop(e);locate()});return b};lc.addTo(map);
-function resetFilters(){document.querySelector('input[name=enc][value=all]').checked=true;document.querySelectorAll('#filters input[type=checkbox]').forEach(c=>{c.checked=['f_t_high','f_t_medium','f_t_low','f_public','f_paid','f_open','f_outside'].includes(c.id)});$('f_borough').value='';$('f_dist').value=origin?'3':'';render(!origin);if(origin)fitOrigin(false)}
+function resetFilters(){document.querySelector('input[name=enc][value=all]').checked=true;document.querySelectorAll('#filters input[type=checkbox]').forEach(c=>{c.checked=['f_t_high','f_t_medium','f_t_low','f_public','f_paid','f_open','f_outside'].includes(c.id)});$('f_borough').value='';$('f_dist').value='';render(!origin);if(origin)fitOrigin(false)}
 $('reset').addEventListener('click',resetFilters);$('freset').addEventListener('click',resetFilters);
 const cols=['id','kind','name','park','borough','address','lat','lng','enclosed','off_leash','small_dog_safe','access','price','features','website','notes','sources','trust','last_checked','status'];
 $('copy').addEventListener('click',async()=>{const q=v=>{v=Array.isArray(v)?v.join(';'):String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};const csv=[cols.join(','),...last.map(d=>cols.map(c=>q(d[c])).join(','))].join('\n');try{await navigator.clipboard.writeText(csv);toast(`Copied ${last.length} rows`)}catch(e){$('paste').value=csv;$('paste').closest('details').open=true;toast('Copy was blocked, so the CSV is in the box below')}});
