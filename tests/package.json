@@ -1,0 +1,12 @@
+{
+  "name": "london-dog-parks-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "android": "node android-smoke.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
+}
