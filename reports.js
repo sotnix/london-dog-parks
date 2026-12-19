@@ -91,9 +91,14 @@ if (native && Cap.Plugins?.App) Cap.Plugins.App.addListener('appUrlOpen', async 
   oauthDone?.(true);
 });
 // back on the website after Google
-if (!native && /[#&](access_token|error_description)=/.test(location.hash)) {
-  const err = /error_description=([^&]+)/.exec(location.hash);
-  if (err) { setTimeout(() => window.DOGMAP?.toast('Google sign-in did not finish: ' + decodeURIComponent(err[1].replace(/\+/g, ' ')), 6000), 800); history.replaceState(null, '', location.pathname + location.search); }
+if (!native && /[#&?](access_token|error_description)=/.test(location.hash + location.search)) {
+  // Supabase puts errors in the query (?error_description=...) or the hash
+  const err = /error_description=([^&#]+)/.exec(location.search + location.hash);
+  if (err) {
+    const why = decodeURIComponent(err[1].replace(/\+/g, ' '));
+    setTimeout(() => window.DOGMAP?.toast(/state has expired/i.test(why) ? 'Google sign-in took too long. Please try again.' : 'Google sign-in did not finish: ' + why, 6000), 800);
+    history.replaceState(null, '', location.pathname);
+  }
   else sb.auth.getSession().then(({ data }) => { if (data.session?.user?.email) setTimeout(() => window.DOGMAP?.toast('Signed in as ' + data.session.user.email), 800); });
 }
 // show the Google button only once Google is switched on in Supabase (Authentication -> Sign In / Providers)
