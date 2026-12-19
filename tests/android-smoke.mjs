@@ -23,13 +23,14 @@ async function step(name, fn) {
     failed++;
     report.steps.push({ name, ok: false, ms: Date.now() - t, error: String(e.message || e).split('\n').slice(0, 6).join('\n') });
     console.log(`  ✗ ${name}\n${e.message}`);
+    if (page && page.isClosed()) await reattach(name);
   }
   try { await device.screenshot({ path: `${OUT}/${String(report.steps.length).padStart(2, '0')}-${name.replace(/\W+/g, '-')}.png` }); } catch {}
 }
 
 const [device] = await android.devices();
 if (!device) { console.error('No Android device or emulator found (adb devices is empty).'); process.exit(2); }
-report.device = { model: device.model(), serial: device.serial(), sdk: adb('shell', 'getprop', 'ro.build.version.sdk'), webview: adb('shell', 'dumpsys', 'webviewupdate').match(/Current WebView package.*?\(([^)]*)\)/)?.[1] };
+report.device = { model: device.model(), serial: device.serial(), sdk: adb('shell', 'getprop', 'ro.build.version.sdk'), webview: adb('shell', 'dumpsys', 'webviewupdate').match(/Current WebView package \(name, version\): \(([^)]*)\)/)?.[1] };
 console.log('Device:', report.device);
 
 const apk = process.argv[2];
@@ -39,13 +40,28 @@ try { adb('shell', 'pm', 'grant', PKG, 'android.permission.ACCESS_FINE_LOCATION'
 adb('shell', 'am', 'force-stop', PKG);
 
 let page;
+const watch = (p) => {
+  p.on('pageerror', (e) => report.errors.push(e.message));
+  p.on('console', (m) => { if (m.type() === 'error' && !c.ignorable(m.text())) report.errors.push(m.text()); });
+};
+// If the app or its WebView dies, record what Android logged and start it again so the remaining checks still run.
+async function reattach(after) {
+  const log = adb('logcat', '-d', '-v', 'brief', '*:W');
+  const lines = log.split('\n').filter((l) => /londondogparks|chromium|webview|FATAL|AndroidRuntime|ActivityManager|lowmemorykiller|Renderer/i.test(l)).slice(-40);
+  const crash = adb('logcat', '-d', '-b', 'crash');
+  report.suggestions.push(`The app's WebView closed during "${after}". Android log:\n    ${[...crash.split('\n').slice(0, 10), ...lines].join('\n    ')}`);
+  console.log(`--- Android log after "${after}" ---\n${crash}\n${lines.join('\n')}\n---`);
+  adb('shell', 'am', 'start', '-n', `${PKG}/.MainActivity`);
+  page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  watch(page);
+  await c.loads(page);
+}
 await step('app launches', async () => {
   const out = adb('shell', 'am', 'start', '-W', '-n', `${PKG}/.MainActivity`);
   const ms = Number(out.match(/TotalTime: (\d+)/)?.[1]);
   const webview = await device.webView({ pkg: PKG }, { timeout: 60_000 });
   page = await webview.page();
-  page.on('pageerror', (e) => report.errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error' && !c.ignorable(m.text())) report.errors.push(m.text()); });
+  watch(page);
   if (ms > 3000) report.suggestions.push(`Cold start took ${ms} ms on the emulator; consider a lighter first screen or deferring data.js parsing.`);
   return { coldStartMs: ms };
 });
@@ -57,7 +73,7 @@ await step('search by place name', () => c.searchPlace(page));
 await step('place details open and close', () => c.openDetails(page));
 
 await step('Back button closes details instead of leaving the app', async () => {
-  if (await c.isPhone(page)) await page.locator('#rhead').click();
+  await c.openResultsIfPhone(page);
   await page.locator('#list li.it').first().click();
   await page.locator('#sheet').waitFor({ state: 'visible' });
   adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
@@ -80,7 +96,8 @@ await step('layout audit', async () => { const issues = await c.layoutAudit(page
 
 await step('no crashes or JavaScript errors', async () => {
   const crash = adb('logcat', '-d', '-b', 'crash');
-  const anr = adb('shell', 'dumpsys', 'activity', 'processes').includes(`${PKG}`) ? '' : 'process gone';
+  let anr = '';
+  try { adb('shell', 'pidof', PKG); } catch { anr = 'process gone'; }
   if (crash.includes(PKG)) throw new Error('App crashed:\n' + crash.split('\n').slice(0, 15).join('\n'));
   if (anr) throw new Error('App process is not running at the end of the run');
   if (report.errors.length) throw new Error('JavaScript errors:\n' + report.errors.slice(0, 5).join('\n'));
@@ -89,6 +106,7 @@ await step('no crashes or JavaScript errors', async () => {
 finish();
 
 function finish() {
+  try { fs.writeFileSync(`${OUT}/logcat.txt`, adb('logcat', '-d', '-v', 'time')); } catch {}
   fs.writeFileSync(`${OUT}/android-results.json`, JSON.stringify(report, null, 1));
   console.log(failed ? `${failed} Android checks failed` : 'All Android checks passed');
   process.exit(failed ? 1 : 0);

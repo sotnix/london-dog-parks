@@ -60,14 +60,19 @@ export async function searchPlace(page, text = 'Battersea Park') {
   return { first: first.split('\n').slice(0, 2).join(' · ') };
 }
 
+// On phones the results list is a bottom sheet; make sure it is pulled up (it may already be after a filter).
+export async function openResultsIfPhone(page) {
+  if (!(await isPhone(page))) return;
+  const head = page.locator('#rhead');
+  if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click();
+  await expect(head).toHaveAttribute('aria-expanded', 'true');
+  await page.waitForTimeout(400); // let the slide-up finish
+}
+
 export async function openDetails(page) {
   const item = page.locator('#list li.it').first();
   const name = (await item.locator('h3').innerText()).trim();
-  if (await isPhone(page)) {
-    // results sheet sits at "peek" on phones: bring it up first
-    const res = page.locator('#rhead');
-    await res.click();
-  }
+  await openResultsIfPhone(page);
   await item.scrollIntoViewIfNeeded();
   await item.click();
   const phoneOrShort = await page.evaluate(() => getComputedStyle(document.getElementById('sheet')).display !== 'none');
