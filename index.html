@@ -29,6 +29,7 @@ h1 span{color:var(--ball)}
 #q::-webkit-search-cancel-button{display:none}
 #qclear{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:40px;min-height:40px;padding:0;border:0;background:transparent;color:#5a6b60;font-size:24px;line-height:1}
 #qclear[hidden]{display:none}
+#q:placeholder-shown{padding-right:14px}
 #sugg{position:absolute;left:0;right:0;top:calc(100% + 6px);background:var(--panel);color:var(--ink);border-radius:14px;box-shadow:0 8px 28px #0005;z-index:3000;max-height:min(60vh,420px);overflow-y:auto}
 #sugg[hidden]{display:none}
 #sugg button{display:flex;width:100%;text-align:left;border:0;border-radius:0;border-bottom:1px solid var(--line);min-height:48px;padding:8px 14px;gap:10px;align-items:center;background:transparent;color:var(--ink);font-size:15px}
@@ -106,6 +107,8 @@ details.more a,.place a{color:var(--link)}
 .here{display:inline-flex;align-items:center;gap:6px;background:#fff!important;color:#14261b!important}
 #mapwrap{position:relative}#pickbar{position:absolute;z-index:1000;top:10px;left:50%;transform:translateX(-50%);background:#14261b;color:#fff;padding:8px 8px 8px 14px;border-radius:16px;font-size:14px;display:flex;gap:10px;align-items:center;width:max-content;max-width:calc(100% - 24px)}#pickbar[hidden]{display:none}#pickbar button{min-height:36px;padding:4px 12px;background:var(--ball);color:#14261b;border:0;flex:none}
 .picking,.picking .leaflet-interactive{cursor:crosshair!important}
+.leaflet-control.locbtn{display:none}/* wide screens use the Near me button in the header */
+@media(max-width:760px){.leaflet-control.locbtn{display:grid}}
 .locbtn{width:34px;height:34px;min-height:34px;padding:0;border-radius:4px;border:2px solid rgba(0,0,0,.2);background:var(--panel);color:var(--ink);display:grid;place-items:center;cursor:pointer}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#14261b;color:#fff;padding:8px 14px;border-radius:16px;font-size:14px;display:none;z-index:4000;width:max-content;max-width:calc(100% - 32px);text-align:center}
 #fpanel{display:none}
@@ -122,7 +125,7 @@ details.more a,.place a{color:var(--link)}
  header{position:fixed;top:0;left:0;right:0;padding:calc(8px + var(--sat)) 10px 8px;gap:8px;flex-wrap:nowrap}
  h1,#go{display:none}
  #sbox{flex:1 1 auto}
- #here{width:44px;min-height:44px;padding:0;justify-content:center;border-radius:50%;flex:none}#here span{display:none}
+ #here{display:none} /* phones use the locate button on the map instead */
  #filtbtn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:6px 12px;background:#fff;color:#14261b;flex:none}
  #app{display:block;height:auto}
  #mapwrap{position:fixed;left:0;right:0;top:var(--hh,60px);bottom:var(--peek,90px)}
@@ -239,9 +242,9 @@ details.more a,.place a{color:var(--link)}
 <div id="fpanel" role="dialog" aria-modal="true" aria-labelledby="fptitle" hidden><div class="fp-head"><h2 id="fptitle">Filters</h2><button id="fclose" type="button" aria-label="Close filters">×</button></div><div id="fpbody"></div><div class="fp-foot"><button id="freset" type="button">Reset</button><button id="fshow" type="button">Show results</button></div></div>
 <div id="toast" role="status"></div>
 <script src="data.js"></script>
-<script src="vendor/supabase.js"></script>
+<script src="vendor/supabase.js" defer></script>
 <script src="reports-config.js"></script>
-<script src="places.js"></script>
+<script src="places.js" defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.js"></script>
 <script>
@@ -460,7 +463,7 @@ function setRes(s,anim=true){resState=s;if(!isPhone())return;measure();aside.cla
 function openFilters(){closeSheet();hideSugg();$('fpanel').hidden=false;ovOpen('filters');$('fclose').focus()}
 function closeFilters(){if($('fpanel').hidden)return;$('fpanel').hidden=true;ovClose('filters');$('filtbtn').focus({preventScroll:true})}
 $('filtbtn').addEventListener('click',openFilters);$('fclose').addEventListener('click',closeFilters);$('fshow').addEventListener('click',()=>{closeFilters();if(isPhone()&&resState==='peek')setRes('half')});
-function layout(){
+function layout(){$('q').placeholder=isPhone()?'Postcode, area or park':'Postcode, area, park or station';
  const f=$('filters');
  if(isPhone()){if(f.parentNode!==$('fpbody'))$('fpbody').append(f)}else{if(f.parentNode!==aside)rhead.after(f);closeFilters();aside.style.top='';ovClose('results')}
  legend.setPosition(isPhone()?'topright':'bottomright');
@@ -498,7 +501,7 @@ function toast(t,ms=2600){const e=$('toast');e.textContent=t;e.style.display='bl
 const hideToast=()=>{clearTimeout(toast.t);$('toast').style.display='none'};
 
 // ---- search: postcodes, areas, stations, parks, boroughs and our dog areas ----
-const OC=window.OUTCODES||{},PL=window.PLACES||[];
+const OC=window.OUTCODES||{};
 function postcode(raw){const q=raw.toUpperCase().replace(/\s+/g,' ').trim();const m=q.match(/^([A-Z]{1,2}\d[A-Z\d]?)(\s*\d[A-Z]{2})?$/);if(!m)return null;const oc=m[1];
  if(OC[oc])return {lat:OC[oc][0],lng:OC[oc][1],label:oc+(m[2]?' (district centre)':'')};
  const sub=Object.keys(OC).filter(k=>k.length===oc.length+1&&k.startsWith(oc)&&/[A-Z]$/.test(k));if(sub.length)return {lat:sub.reduce((a,k)=>a+OC[k][0],0)/sub.length,lng:sub.reduce((a,k)=>a+OC[k][1],0)/sub.length,label:oc};
@@ -511,7 +514,7 @@ function suggest(raw){const q=raw.trim().toLowerCase();if(q.length<2)return [];c
  const pc=postcode(raw);if(pc)out.push({s:-1,label:pc.label,k:'Postcode area',lat:pc.lat,lng:pc.lng});
  for(const d of DATA){const a=sc(d.name),b=d.park?sc(d.park):-1;const s=a<0?b:b<0?a:Math.min(a,b);if(s>=0)out.push({s:s+.05,label:d.name,k:'Dog area',d})}
  for(const [n,lat,lng] of BOROS){const s=sc(n);if(s>=0)out.push({s:s+.1,label:n,k:'Borough',lat,lng})}
- for(const [n,lat,lng,t] of PL){const s=sc(n);if(s>=0)out.push({s:s+(t==='a'?.1:t==='p'?.2:.3),label:n,k:KINDLAB[t],lat,lng})}
+ for(const [n,lat,lng,t] of (window.PLACES||[])){const s=sc(n);if(s>=0)out.push({s:s+(t==='a'?.1:t==='p'?.2:.3),label:n,k:KINDLAB[t],lat,lng})}
  out.sort((a,b)=>a.s-b.s||a.label.length-b.label.length);const seen=new Set();return out.filter(o=>{const k=o.label.toLowerCase()+o.k;if(seen.has(k))return false;seen.add(k);return true}).slice(0,7)}
 let SUG=[],sugI=-1;
 function hideSugg(){$('sugg').hidden=true;$('q').setAttribute('aria-expanded','false');sugI=-1}
@@ -577,8 +580,8 @@ dispatchEvent(new Event('dogmapready'));
 const hp=/^#p=(.+)$/.exec(location.hash);if(hp){const d=DATA.find(x=>x.id===decodeURIComponent(hp[1]));if(d){history.replaceState(null,'',location.pathname+location.search);map.setView([d.lat,d.lng],16,{animate:false});setTimeout(()=>{openPlace(d);hl(d.id)},50)}}
 }
 </script>
-<script src="reports.js"></script>
-<script src="community.js"></script>
+<script src="reports.js" defer></script>
+<script src="community.js" defer></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

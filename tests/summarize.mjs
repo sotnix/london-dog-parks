@@ -18,7 +18,7 @@ if (web) {
 const and = read('results/android/android-results.json');
 if (and) {
   L.push(`## Android app (${and.device.model}, Android SDK ${and.device.sdk}, WebView ${and.device.webview || '?'})`, '');
-  for (const s of and.steps) L.push(`- ${s.ok ? '✅' : '❌'} ${s.name} (${(s.ms / 1000).toFixed(1)} s)${s.error ? `\n  \`${s.error.split('\n')[0].slice(0, 200)}\`` : ''}${s.detail?.coldStartMs ? ` · cold start ${s.detail.coldStartMs} ms` : ''}`);
+  for (const s of and.steps) L.push(`- ${s.ok ? '✅' : '❌'} ${s.name} (${(s.ms / 1000).toFixed(1)} s)${s.error ? `\n  \`${s.error.split('\n')[0].slice(0, 200)}\`` : ''}${s.detail?.coldStartMs ? ` · cold start ${s.detail.coldStartMs} ms, page ready ${s.detail.pageReadyMs} ms` : ''}`);
   if (and.suggestions.length) L.push('', '### Suggestions from the Android run', '', ...[...new Set(and.suggestions)].map((s) => `- ${s}`));
   L.push('');
 } else L.push('## Android app', '', 'No Android results (emulator job did not run or failed before tests).', '');

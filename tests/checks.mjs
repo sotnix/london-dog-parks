@@ -95,6 +95,20 @@ export async function layoutAudit(page) {
     if (wide.length) out.push(`${wide.length} elements wider than the screen, e.g. ${wide.slice(0, 3).map((e) => e.id || e.className || e.tagName).join(', ')}`);
     const small = [...document.querySelectorAll('button, a, input, select, [role=option], li.it')].filter((e) => { if (e.matches('label input')) return false; const r = e.getBoundingClientRect(); return r.width && r.height && (r.height < 32 || r.width < 32) && getComputedStyle(e).visibility !== 'hidden'; });
     if (small.length) out.push(`${small.length} visible tap targets under 32px, e.g. ${small.slice(0, 4).map((e) => (e.id ? '#' + e.id : e.tagName.toLowerCase()) + ` ${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`).join(', ')}`);
+    // search box hint text cut off?
+    const q = document.getElementById('q');
+    if (q && q.offsetWidth) {
+      const cs = getComputedStyle(q), ctx = document.createElement('canvas').getContext('2d');
+      ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      const room = q.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      if (ctx.measureText(q.placeholder).width > room + 1) out.push(`Search box hint "${q.placeholder}" is cut off (needs ${Math.round(ctx.measureText(q.placeholder).width)}px, has ${Math.round(room)}px)`);
+    }
+    // more than one visible "my location" button?
+    const loc = [...document.querySelectorAll('#here, .locbtn')].filter((e) => e.offsetWidth && getComputedStyle(e).display !== 'none');
+    if (loc.length > 1) out.push(`${loc.length} "my location" buttons are visible at once`);
     return out;
   });
 }
+
+// Tap whichever "my location" button this screen size shows.
+export const locateButton = (page) => page.locator('#here:visible, .locbtn:visible').first();
