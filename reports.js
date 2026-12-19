@@ -91,9 +91,14 @@ if (native && Cap.Plugins?.App) Cap.Plugins.App.addListener('appUrlOpen', async 
   oauthDone?.(true);
 });
 // back on the website after Google
-if (!native && /[#&](access_token|error_description)=/.test(location.hash)) {
-  const err = /error_description=([^&]+)/.exec(location.hash);
-  if (err) { setTimeout(() => window.DOGMAP?.toast('Google sign-in did not finish: ' + decodeURIComponent(err[1].replace(/\+/g, ' ')), 6000), 800); history.replaceState(null, '', location.pathname + location.search); }
+if (!native && /[#&?](access_token|error_description)=/.test(location.hash + location.search)) {
+  // Supabase puts errors in the query (?error_description=...) or the hash
+  const err = /error_description=([^&#]+)/.exec(location.search + location.hash);
+  if (err) {
+    const why = decodeURIComponent(err[1].replace(/\+/g, ' '));
+    setTimeout(() => window.DOGMAP?.toast(/state has expired/i.test(why) ? 'Google sign-in took too long. Please try again.' : 'Google sign-in did not finish: ' + why, 6000), 800);
+    history.replaceState(null, '', location.pathname);
+  }
   else sb.auth.getSession().then(({ data }) => { if (data.session?.user?.email) setTimeout(() => window.DOGMAP?.toast('Signed in as ' + data.session.user.email), 800); });
 }
 // show the Google button only once Google is switched on in Supabase (Authentication -> Sign In / Providers)
@@ -105,12 +110,14 @@ function signIn(why) {
   if (user) return Promise.resolve(true);
   if (dialog) return dialog;
   return (dialog = new Promise(done => {
+    const EMAIL = !GOOGLE || !!C.emailCode; // email codes need custom SMTP in Supabase; set emailCode: true in reports-config.js once that works
     const w = document.createElement('div'); w.className = 'au';
     w.innerHTML = `<form class="au-box" role="dialog" aria-modal="true" aria-labelledby="au_t" novalidate>
       <h2 id="au_t">Sign in ${esc(why || 'to post')}</h2>
-      <div class="msg">Anyone can look at the map. To post, sign in${GOOGLE ? ' with Google or' : ''} with your email. Your email is never shown to others.</div>
-      <div class="s1">${GOOGLE ? `<button type="button" class="au-g">${GLOGO}Continue with Google</button><div class="au-or"><span>or get a code by email</span></div>` : '<div class="msg">We email you a code, so there is no password.</div>'}<label for="au_e">Email</label><input id="au_e" type="email" autocomplete="email" inputmode="email" maxlength="200" required value="${esc(localStorage.getItem(LAST) || '')}">
-        <div class="row"><button type="submit" class="au-go">Email me a code</button><button type="button" class="linkbtn cx">Cancel</button></div></div>
+      <div class="msg">Anyone can look at the map. To post, sign in${GOOGLE ? ' with your Google account' : ' with your email'}. Your email is never shown to others.</div>
+      <div class="s1">${GOOGLE ? `<button type="button" class="au-g">${GLOGO}Continue with Google</button>` : ''}
+        <div class="em"${EMAIL ? '' : ' hidden'}>${GOOGLE ? '<div class="au-or"><span>or get a code by email</span></div>' : '<div class="msg">We email you a code, so there is no password.</div>'}<label for="au_e">Email</label><input id="au_e" type="email" autocomplete="email" inputmode="email" maxlength="200" required value="${esc(localStorage.getItem(LAST) || '')}"></div>
+        <div class="row">${EMAIL ? '<button type="submit" class="au-go">Email me a code</button>' : ''}<button type="button" class="linkbtn cx">Cancel</button></div></div>
       <div class="s2" hidden><div class="sent"></div><label for="au_c">Code</label><input id="au_c" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" pattern="[0-9]*">
         <div class="row"><button type="button" class="au-go ok">Sign in</button><button type="button" class="linkbtn again">Send a new code</button><button type="button" class="linkbtn other">Use a different email</button><button type="button" class="linkbtn cx">Cancel</button></div></div>
       <div class="msg st" role="status"></div></form>`;
@@ -123,7 +130,7 @@ function signIn(why) {
     window.DOGMAP?.overlay('signin', () => finish(false));
     f.querySelectorAll('.cx').forEach(b => b.addEventListener('click', () => finish(false)));
     w.addEventListener('click', e => { if (e.target === w) finish(false); });
-    const show = n => { step = n; f.querySelector('.s1').hidden = n !== 1; f.querySelector('.s2').hidden = n !== 2; setTimeout(() => (n === 1 ? $e : $c).focus(), 30); };
+    const show = n => { step = n; f.querySelector('.s1').hidden = n !== 1; f.querySelector('.s2').hidden = n !== 2; setTimeout(() => (n === 1 ? (EMAIL ? $e : f.querySelector('.au-g')) : $c)?.focus(), 30); };
     async function send() {
       email = $e.value.trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { st.textContent = 'Please enter your email address.'; $e.focus(); return; }
@@ -249,7 +256,7 @@ function mount(el) {
     const ok = AUTH.signedIn(), g = el.querySelector('.gate');
     el.querySelector('details form').hidden = !ok;
     g.innerHTML = ok ? `<div class="msg">Posting as ${esc(AUTH.email())} · <button type="button" class="linkbtn so">Sign out</button></div>`
-      : '<div class="msg" style="margin:6px 0">Sign in with your email to post. Anyone can read without signing in.</div><button type="button" class="au-go si">Sign in to post</button>';
+      : '<div class="msg" style="margin:6px 0">Sign in to post. Anyone can read without signing in.</div><button type="button" class="au-go si">Sign in to post</button>';
     // change the popup after the click finishes, or Leaflet closes it
     g.querySelector('.so')?.addEventListener('click', () => setTimeout(() => AUTH.signOut()));
     g.querySelector('.si')?.addEventListener('click', () => setTimeout(() => AUTH.signIn('to post a comment or report')));
