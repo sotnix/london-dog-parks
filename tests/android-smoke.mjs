@@ -85,7 +85,12 @@ await step('Back button closes details instead of leaving the app', async () => 
 await step('Near me with location', async () => {
   try { adb('emu', 'geo', 'fix', '-0.1527', '51.4791'); } catch {}
   await page.locator('#here').click();
-  await page.waitForTimeout(4000);
+  // the app waits up to 7 s for a fix; give it 15 s, nudging the emulator's GPS meanwhile
+  for (let i = 0; i < 15; i++) {
+    if (/km|near/i.test(await page.locator('#stats').innerText())) break;
+    if (i % 3 === 2) { try { adb('emu', 'geo', 'fix', '-0.1527', '51.4791'); } catch {} }
+    await page.waitForTimeout(1000);
+  }
   const stats = await page.locator('#stats').innerText();
   const toast = await page.locator('#toast').innerText().catch(() => '');
   if (!/km|near/i.test(stats)) report.suggestions.push(`"Near me" did not sort by distance on Android (stats: "${stats}"${toast ? `, message: "${toast}"` : ''}).`);
