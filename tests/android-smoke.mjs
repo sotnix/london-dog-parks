@@ -62,8 +62,11 @@ await step('app launches', async () => {
   const webview = await device.webView({ pkg: PKG }, { timeout: 60_000 });
   page = await webview.page();
   watch(page);
-  if (ms > 3000) report.suggestions.push(`Cold start took ${ms} ms on the emulator; consider a lighter first screen or deferring data.js parsing.`);
-  return { coldStartMs: ms };
+  // time from the WebView starting to load the page until the app's scripts have run and filled the list (the part the app's own code controls)
+  await page.waitForFunction(() => /\d+ dog areas/.test(document.getElementById('stats')?.textContent || ''), null, { timeout: 30_000 });
+  const contentMs = await page.evaluate(() => Math.round(performance.getEntriesByType('navigation')[0]?.domContentLoadedEventEnd || performance.now()));
+  if (ms > 3000) report.suggestions.push(`Cold start took ${ms} ms on the emulator (page ready ${contentMs} ms after the WebView started loading it). Emulators run without a GPU, so a real phone is usually 2 to 3 times faster.`);
+  return { coldStartMs: ms, pageReadyMs: contentMs };
 });
 if (!page) { finish(); }
 
@@ -84,7 +87,7 @@ await step('Back button closes details instead of leaving the app', async () => 
 
 await step('Near me with location', async () => {
   try { adb('emu', 'geo', 'fix', '-0.1527', '51.4791'); } catch {}
-  await page.locator('#here').click();
+  await c.locateButton(page).click();
   // the app waits up to 7 s for a fix; give it 15 s, nudging the emulator's GPS meanwhile
   for (let i = 0; i < 15; i++) {
     if (/km|near/i.test(await page.locator('#stats').innerText())) break;
