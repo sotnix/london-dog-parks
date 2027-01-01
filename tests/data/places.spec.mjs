@@ -6,7 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { PLACES, byId, ALIASES, W, ROOT, exists, km } from '../lib/site-data.mjs';
-import { SAFETY, ROAD, GATE_PROBLEM, GATE_FINE, DOUBLE } from './hand-read.mjs';
+import { SAFETY, ROAD, GATE_PROBLEM, GATE_FINE, DOUBLE, DOUBLE_UNSURE } from './hand-read.mjs';
 const base = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'baseline', 'places-2026-12.json')));
 const hash = (o) => crypto.createHash('sha256').update(JSON.stringify(o)).digest('hex');
 const bad = (f) => PLACES.filter(f).map((p) => p.id);
@@ -63,7 +63,7 @@ test.describe('new fields @feature', () => {
     for (const [id, v] of ROAD) expect.soft(byId[id].safety.road_side_cm, `${id}: ${byId[id].details.fence}`).toBe(v);
     for (const id of GATE_PROBLEM) expect.soft(byId[id].safety.gate_issue, `${id}: ${byId[id].details.gates}`).toBeTruthy();
     for (const id of GATE_FINE) expect.soft(byId[id].safety.gate_issue, `${id}: ${byId[id].details?.gates}`).toBeNull();
-    for (const p of PLACES) { const said = DOUBLE.includes(p.id) || /double[- ]gate|airlock/i.test([p.details?.gates, p.notes].join(' ')); expect.soft(p.safety.double_gate, `${p.id}: ${p.details?.gates}`).toBe(said ? true : null); }
+    for (const p of PLACES) { const said = !DOUBLE_UNSURE.includes(p.id) && (DOUBLE.includes(p.id) || /double[- ]gate|airlock/i.test([p.details?.gates, p.notes].join(' '))); expect.soft(p.safety.double_gate, `${p.id}: ${p.details?.gates}`).toBe(said ? true : null); }
   });
   test('old evidence caps trust at medium', () => {
     const yr = (p) => { const m = /review\/council (\d{4})(?:-(\d{2,4}))?/.exec(p.newest_evidence || ''); return m && (m[2] ? +(m[2].length === 2 ? m[1].slice(0, 2) + m[2] : m[2]) : +m[1]); };

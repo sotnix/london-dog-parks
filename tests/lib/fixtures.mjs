@@ -59,7 +59,7 @@ export async function open(page, hash = '', file = '') {
 }
 export const count = async (page) => Number((await page.locator('#stats').innerText()).match(/(\d+)\s*dog area/)?.[1]);
 export const expectCount = (page, want, msg) => expect.poll(() => count(page), msg).toBe(want);
-export const details = (page) => page.locator('#sheet.open, .leaflet-popup').last();
+export const details = (page) => page.locator('#sheet.open');
 // wait until the map has stopped moving
 export const settled = (page) => page.evaluate(() => new Promise((done) => {
   const m = window.DOGMAP.map; let last = '', since = performance.now();
@@ -72,7 +72,7 @@ export async function openLink(page, id) { await open(page, '#p=' + id); await e
 export async function openPlace(page, id) { await open(page); await settled(page); await expect.poll(() => page.evaluate((i) => window.DOGMAP.open(i), id)).toBe(true); await expect(details(page)).toBeVisible(); await settled(page); return details(page); }
 export async function closeDetails(page) {
   const d = details(page);
-  await d.locator('.sh-close, .leaflet-popup-close-button').first().click();
+  await d.locator('.sh-close').click();
   await expect(d).toBeHidden();
 }
 // for tests where closing is not the point
