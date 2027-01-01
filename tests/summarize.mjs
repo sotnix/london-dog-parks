@@ -5,14 +5,18 @@ const L = [];
 const web = read('results/web-results.json');
 L.push(`# App test report`, '', `Run: ${process.env.RUN_URL || 'local'} · commit ${(process.env.GITHUB_SHA || '').slice(0, 7)} · ${new Date().toISOString().slice(0, 16)}Z`, '');
 if (web) {
-  L.push('## Website (desktop and phone browser)', '');
+  L.push('## Website (desktop and phone browser), data and database rules', '');
   const tests = [];
-  const walk = (s) => { (s.suites || []).forEach(walk); (s.specs || []).forEach((sp) => sp.tests.forEach((t) => tests.push({ title: sp.title, project: t.projectName, status: t.results.at(-1)?.status, error: t.results.at(-1)?.error?.message, notes: t.annotations }))); };
+  const walk = (s) => { (s.suites || []).forEach(walk); (s.specs || []).forEach((sp) => sp.tests.forEach((t) => tests.push({ title: sp.title, file: sp.file, project: t.projectName, status: t.results.at(-1)?.status, error: t.results.at(-1)?.error?.message, notes: t.annotations }))); };
   web.suites.forEach(walk);
-  for (const t of tests) {
-    L.push(`- ${t.status === 'passed' ? '✅' : '❌'} [${t.project}] ${t.title}${t.error ? `\n  \`${t.error.split('\n')[0].replace(/\x1b\[[0-9;]*m/g, '').slice(0, 200)}\`` : ''}`);
-    for (const a of t.notes || []) if (a.type === 'suggestion') L.push(`  - suggestion: ${a.description}`);
-  }
+  // one line per file, then every failure in full
+  const ok = (t) => t.status === 'passed' || t.status === 'skipped', files = new Map();
+  for (const t of tests) { const k = `${t.project}: ${t.file}`; files.set(k, [...(files.get(k) || []), t]); }
+  for (const [k, ts] of files) L.push(`- ${ts.every(ok) ? '✅' : '❌'} ${k}: ${ts.filter((t) => t.status === 'passed').length} passed${ts.some((t) => !ok(t)) ? `, ${ts.filter((t) => !ok(t)).length} failed` : ''}${ts.some((t) => t.status === 'skipped') ? `, ${ts.filter((t) => t.status === 'skipped').length} not for this screen size` : ''}`);
+  const bad = tests.filter((t) => !ok(t));
+  if (bad.length) L.push('', '### Failures', '', ...bad.map((t) => `- ❌ [${t.project}] ${t.title}${t.error ? `\n  \`${t.error.replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter(Boolean).slice(0, 2).join(' ').slice(0, 240)}\`` : ''}`));
+  const tips = [...new Set(tests.flatMap((t) => (t.notes || []).filter((a) => a.type === 'suggestion').map((a) => `- [${t.project}] ${a.description}`)))];
+  if (tips.length) L.push('', '### Suggestions', '', ...tips);
   L.push('');
 } else L.push('## Website', '', 'No website results (job did not run or failed before tests).', '');
 const and = read('results/android/android-results.json');
