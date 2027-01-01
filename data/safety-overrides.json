@@ -1,0 +1,15 @@
+{
+"P001": {"text": {"gates": "4", "notes": "Reader comments only: path round green with 4 gates, gates often left open."}, "set": {"gate_issue": "Often left open (reader comment)"}, "why": "Left open comes from the notes"},
+"P009": {"text": {"gates": "2 street + 3 garden side (one tends to open)"}, "set": {"gates": 5, "gate_issue": "One garden-side gate tends to open"}, "why": "2 street + 3 garden side"},
+"P028": {"text": {"gates": "2 (one locked, one lock broken at review)"}, "set": {"gate_issue": "One lock broken at review"}},
+"P041": {"text": {"gates": "1", "notes": "Reader report (2019): small park, fully fenced with a gate. Whole small park rather than a dog area; check for dog rules."}, "set": {"as_of": "2019"}, "why": "The reader report is dated 2019"},
+"P061": {"text": {"notes": "Reader comment: large, informally used, a gate sometimes left open."}, "set": {"gate_issue": "A gate sometimes left open (reader comment)"}},
+"P069": {"text": {"fence": "~120 cm rails + ~50 cm stock fence; brick wall; high tennis fence", "gates": "3 (often left open)", "notes": "2024 review: fencing gappy, dogs can get through or over; gates often left open; muddy, little grass."}, "set": {"fence_min_cm": null, "gate_issue": "Often left open (2024)"}, "why": "Unclear whether the 50 cm stock fence is a separate side or an addition to the 120 cm rails"},
+"P070": {"text": {"gates": "Several (often left open)"}, "set": {"gate_issue": "Often left open (2024)"}},
+"P074": {"text": {"gates": "3 (one lock working; ~20 cm gap under middle gate)"}, "set": {"gate_issue": "Only one lock working at review"}},
+"P081": {"text": {"gates": "Double gate (~15 cm gap under); Harper St gate was locked"}, "set": {"double_gate": null}, "why": "Double gate may mean one gate with two leaves, not an airlock"},
+"P095": {"text": {"gates": "2 (road gate lock broken at review)"}, "set": {"gate_issue": "Road gate lock broken at review"}},
+"P097": {"text": {"gates": "1 (low ~0.75 m metal gate)"}, "set": {"gate_issue": "Low gate, about 75 cm", "as_of": null}, "why": "Gate height, not fence height; undated"},
+"P121": {"text": {"gates": "2 (+2 to main gardens, dogs banned there)"}, "set": {"gates": 4}, "why": "2, plus 2 into the main gardens"},
+"P124": {"text": {"fence": "Fencing and gates in poor repair, often left open (2024)", "gates": "Small gate off Whitefoot Lane + larger gates off middle path"}, "set": {"gate_issue": "In poor repair, often left open (2024)"}, "why": "The gate condition is in the fence text"}
+}
