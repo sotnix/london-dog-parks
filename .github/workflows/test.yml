@@ -29,6 +29,8 @@ jobs:
       - name: Prepare app files
         working-directory: android-app
         run: npm ci && node prepare-www.mjs
+      - name: Check the place and borough pages are up to date
+        run: node scripts/build-pages.mjs --check
       - name: Install Playwright
         working-directory: tests
         run: npm ci && npx playwright install --with-deps chromium

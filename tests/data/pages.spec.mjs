@@ -25,11 +25,22 @@ test('every place has a complete page', () => {
   }
 });
 test('titles and descriptions are not all the same', () => { expect(new Set(PLACES.map((p) => page(p).match(/<title>([^<]*)/)[1])).size).toBe(PLACES.length); expect(new Set(PLACES.map((p) => meta(page(p), 'description'))).size).toBeGreaterThan(PLACES.length * 0.9); });
+// A place on a border, or whose borough is not confirmed, sits in its own section (id h-edge) of each borough it names, and is not counted there.
+const unsure = (b) => /\bborder\b|\/|\(verify\)/i.test(b);
 test('borough pages list the right places, enclosed first', () => {
-  const idx = text(read('borough/index.html')); for (const b of new Set(PLACES.map((p) => p.borough))) expect(idx, b).toContain(b);
-  const dirs = fs.readdirSync(path.join(ROOT, 'borough')).filter((d) => exists(`borough/${d}/index.html`)); const seen = new Map();
-  for (const d of dirs) { const h = read(`borough/${d}/index.html`), order = [...new Set([...h.matchAll(/href="[^"]*place\/([a-z0-9-]+)\//g)].map((m) => m[1]))].map((s) => PLACES.find((p) => p.slug === s)); expect(order.every(Boolean), d + ' links').toBe(true); if (!order.length) continue; const b = order[0].borough, mine = PLACES.filter((p) => p.borough === b); seen.set(b, d); expect(new Set(order.map((p) => p.id)), d).toEqual(new Set(mine.map((p) => p.id))); const e = order.map((p) => p.enclosed === 'yes'); expect(e.lastIndexOf(true), d + ': enclosed first').toBe(e.filter(Boolean).length - 1); expect(text(h), d).toMatch(new RegExp(`\\b${mine.filter((p) => p.enclosed === 'yes').length}\\b|\\bno(ne)?\\b`, 'i')); expect(h).toMatch(/terms\.html/); expect(h).toMatch(/privacy\.html/); }
-  for (const p of PLACES) expect(seen.has(p.borough), p.borough).toBe(true);
+  const idx = text(read('borough/index.html')); for (const p of PLACES) if (!unsure(p.borough)) expect(idx, p.borough).toContain(p.borough);
+  const dirs = fs.readdirSync(path.join(ROOT, 'borough')).filter((d) => exists(`borough/${d}/index.html`)); const seen = new Map(), edges = new Set();
+  const listed = (h, d) => { const o = [...new Set([...h.matchAll(/href="[^"]*place\/([a-z0-9-]+)\//g)].map((m) => m[1]))].map((s) => PLACES.find((p) => p.slug === s)); expect(o.every(Boolean), d + ' links').toBe(true); return o; };
+  for (const d of dirs) {
+    const h = read(`borough/${d}/index.html`), [main, edge = ''] = h.split('id="h-edge"'), order = listed(main, d), name = un(h.match(/<h1>Dog parks in ([^<]*)/)[1]);
+    for (const p of listed(edge, d)) { expect(unsure(p.borough), `${d}: ${p.id} is not on a border`).toBe(true); expect(p.borough, d).toContain(name.replace(/\s*\(.*\)$/, '')); edges.add(p.id); }
+    const mine = PLACES.filter((p) => p.borough === name && !unsure(p.borough)); if (mine.length) seen.set(name, d);
+    expect(new Set(order.map((p) => p.id)), d).toEqual(new Set(mine.map((p) => p.id)));
+    const e = order.map((p) => p.enclosed === 'yes'); expect(e.lastIndexOf(true), d + ': enclosed first').toBe(e.filter(Boolean).length - 1);
+    if (mine.length) expect(text(h), d).toContain(`${mine.length} place${mine.length === 1 ? '' : 's'}, ${mine.filter((p) => p.enclosed === 'yes').length} fully enclosed`);
+    expect(h).toMatch(/terms\.html/); expect(h).toMatch(/privacy\.html/);
+  }
+  for (const p of PLACES) expect(unsure(p.borough) ? edges.has(p.id) : seen.has(p.borough), `${p.id} ${p.borough}`).toBe(true);
 });
 test('every link between pages works', () => {
   const miss = new Set(); for (const d of ['place', 'borough']) for (const f of fs.readdirSync(path.join(ROOT, d), { recursive: true })) { if (!String(f).endsWith('.html')) continue; const at = path.join(d, String(f)); for (const m of read(at).matchAll(/(?:href|src)="([^"#?]*)[^"]*"/g)) { if (!m[1] || /^(https?:|mailto:|data:|tel:|\/\/)/.test(m[1])) continue; let t = path.join(path.dirname(at), m[1]); if (m[1].endsWith('/') || t === '.') t = path.join(t, 'index.html'); if (!exists(t)) miss.add(`${at} -> ${m[1]}`); } } expect([...miss].slice(0, 10)).toEqual([]);

@@ -14,7 +14,7 @@ const post = async (page, { stars = 4, text = '' } = {}) => { const f = await op
 
 test.describe('is it still fully fenced?', () => {
   test('asked only where a fence is claimed or unknown', async ({ page }) => {
-    for (const e of ['yes', 'likely', 'unknown', 'partial']) { const p = PLACES.find((p) => p.enclosed === e && p.kind !== 'open_off_lead_space'); await openPlace(page, p.id); await expect(facts(page), e).toContainText('Is it still fully fenced?'); for (const n of ['Yes', 'No', 'Not sure']) await expect(ans(page, n)).toBeVisible(); }
+    for (const e of ['yes', 'likely', 'unknown', 'partial']) { const p = PLACES.find((p) => p.enclosed === e && p.kind !== 'open_off_lead_space'); await openPlace(page, p.id); await expect(facts(page), e).toContainText(e === 'yes' || e === 'likely' ? 'Is it still fully fenced?' : 'Is it fully fenced?'); for (const n of ['Yes', 'No', 'Not sure']) await expect(ans(page, n)).toBeVisible(); }
     await openPlace(page, OPEN); await expect(rep(page)).toContainText(/\w/); await expect(facts(page)).not.toContainText('fully fenced?');
   });
   test('signed out asks to sign in; signed in saves, shows the sum, and can be changed', async ({ page, backend, browser }) => {
@@ -32,7 +32,7 @@ test.describe('is it still fully fenced?', () => {
 test.describe('writing about a visit', () => {
   test('stars come first; Secure is not asked about open spaces', async ({ page }) => {
     await openPlace(page, ID); await openPostForm(page); await expect(visitInput(page, 'stars', 5)).toBeAttached(); await expect(visitInput(page, 'secure', 5)).toBeAttached();
-    expect(await details(page).locator('.visit').first().evaluate((v) => { const i = (s) => [...v.querySelectorAll('*')].findIndex((e) => e.matches(s)); return i('input[name*=stars]') < i('input[name*=secure]') && i('input[name*=secure]') < i('textarea'); })).toBe(true);
+    expect(await details(page).locator('.visit').first().evaluate((v) => { const i = (s) => [...v.querySelectorAll('*')].findIndex((e) => e.matches(s)); return i('.stars input') < i('.shd input') && i('.shd input') < i('textarea'); })).toBe(true);
     await openPlace(page, OPEN); await openPostForm(page); await expect(visitInput(page, 'stars', 5)).toBeAttached(); await expect(visitInput(page, 'secure', 5)).toHaveCount(0);
   });
   test('filled in signed out, survives Google sign-in, then posts once', async ({ page, backend }) => {
@@ -42,7 +42,12 @@ test.describe('writing about a visit', () => {
     await pastBotTrap(page); if (!(await backend.sql('select 1 from public.reports')).length) await submitPost(page); await expect(rep(page)).toContainText('Boggy by <gate> two'); expect(await backend.sql('select status,stars,secure,tags from public.reports')).toEqual([{ status: 'visit', stars: 4, secure: 2, tags: ['muddy'] }]);
     await page.reload(); await expect.poll(() => page.evaluate(() => window.DOGMAP)).toBeTruthy(); await settled(page); await expect(details(page), 'the draft is gone after posting').toBeHidden(); expect(await page.evaluate(() => localStorage.getItem('ldp-draft'))).toBeFalsy();
   });
-  test('needs stars', async ({ page, backend }) => { await inAs(page, backend); await openPlace(page, ID); const f = await openPostForm(page); await pastBotTrap(page); await f.locator('textarea').fill('no stars'); await submitPost(page); await expect(postForm(page)).toContainText(/star/i); await settled(page); expect(await backend.sql('select 1 from public.reports where comment is null')).toEqual([]); });
+  test('needs stars', async ({ page, backend }) => {
+    await inAs(page, backend); await openPlace(page, ID); const f = await openPostForm(page); await pastBotTrap(page);
+    // nothing to post with until a star is picked, and forcing the form through still saves nothing
+    await expect(f.locator('button[type=submit]')).toBeHidden(); await expect(f.locator('textarea')).toBeHidden();
+    await f.locator('textarea').evaluate((e) => { e.value = 'no stars'; }); await f.evaluate((e) => e.requestSubmit()); await expect(f).toContainText(/star/i); await settled(page); expect(await backend.sql('select 1 from public.reports')).toEqual([]);
+  });
   test('average appears from the third rating; old reports still show; newest first', async ({ page, backend }) => {
     const [a, b, c] = [await backend.user('a@x.com'), await backend.user('b@x.com'), await backend.user('c@x.com')]; await seed(backend, a, { stars: 5, comment: 'first', days: 9 }); await seed(backend, b, { stars: 4, comment: 'second', days: 6 }); await seed(backend, null, { status: 'still_there', comment: 'from the old app', days: 30 });
     await openPlace(page, ID); await expect(rep(page)).toContainText('from the old app'); await expect(rep(page)).toContainText('Still there'); await expect(details(page)).not.toContainText(/4\.5/); await seed(backend, c, { stars: 3, comment: 'third', days: 2 }); await openPlace(page, ID); await expect(details(page)).toContainText(/4(\.0)?\b.*3 (ratings|reviews|visits)|3 (ratings|reviews|visits)/); const t = await rep(page).innerText(); expect(t.indexOf('third')).toBeLessThan(t.indexOf('second')); expect(t.indexOf('second')).toBeLessThan(t.indexOf('first'));
@@ -58,9 +63,9 @@ test.describe('writing about a visit', () => {
 test.describe('reporting and hiding', () => {
   test('signed out: report a post', async ({ page, backend }) => {
     await seed(backend, await backend.user('bad@x.com'), { comment: 'something rude' }); await openPlace(page, ID); await expect(rep(page)).toContainText('something rude'); await rep(page).getByRole('button', { name: 'Report', exact: true }).first().click();
-    const opt = page.locator('input[type=radio][name*=reason], select[name*=reason], [data-reason]').locator('visible=true').or(page.locator('label:has(input[name*=reason])')).first(); await expect(opt).toBeVisible(); await opt.evaluate((e) => e.tagName === 'SELECT' ? (e.selectedIndex = 1, e.dispatchEvent(new Event('change', { bubbles: true }))) : e.click()); const send = page.getByRole('button', { name: /^(send|submit|report)/i }).locator('visible=true').last(); if (!(await backend.sql('select 1 from public.content_flags')).length) await send.click(); await expect.poll(() => backend.sql('select kind from public.content_flags')).toEqual([{ kind: 'report' }]);
+    const opt = page.locator('input[type=radio][name=why], select[name=why], [data-reason]').locator('visible=true').or(page.locator('label:has(input[name=why])')).first(); await expect(opt).toBeVisible(); await opt.evaluate((e) => e.tagName === 'SELECT' ? (e.selectedIndex = 1, e.dispatchEvent(new Event('change', { bubbles: true }))) : e.click()); const send = page.getByRole('button', { name: /^(send|submit|report)/i }).locator('visible=true').last(); if (!(await backend.sql('select 1 from public.content_flags')).length) await send.click(); await expect.poll(() => backend.sql('select kind from public.content_flags')).toEqual([{ kind: 'report' }]);
   });
-  const hide = async (page) => { await rep(page).locator('*', { hasText: 'from Bad' }).last().waitFor(); await rep(page).getByRole('button', { name: /Hide this person/ }).first().click(); const y = page.getByRole('button', { name: /^(hide|yes)/i }).locator('visible=true'); if (await rep(page).getByText('from Bad').isVisible() && await y.count()) await y.first().click(); await expect(rep(page)).not.toContainText('from Bad'); };
+  const hide = async (page) => { const post = rep(page).locator('.ri', { hasText: 'from Bad' }); await post.getByRole('button', { name: /Hide this person/ }).click(); await expect(rep(page)).not.toContainText('from Bad'); };
   test('signed out: hide a person, still hidden after reload, undo in the account panel', async ({ page, backend }) => {
     await seed(backend, await backend.user('bad@x.com'), { comment: 'from Bad', nickname: 'Bad' }); await seed(backend, await backend.user('ok@x.com'), { comment: 'from Ok' }); await openPlace(page, ID); await hide(page); await expect(rep(page)).toContainText('from Ok'); await openPlace(page, ID); await expect(rep(page)).toContainText('from Ok'); await expect(rep(page)).not.toContainText('from Bad');
     await closeAll(page); await account(page); await page.getByRole('button', { name: /unhide|show again|undo/i }).first().click(); await openPlace(page, ID); await expect(rep(page)).toContainText('from Bad');
@@ -72,7 +77,7 @@ test.describe('reporting and hiding', () => {
 test.describe('account', () => {
   test('signed out: offers sign-in. Signed in: credit, sign out', async ({ page, backend, browser }) => {
     await open(page); await account(page); await expect(page.getByRole('button', { name: /sign in/i }).locator('visible=true').first()).toBeVisible(); await page.keyboard.press('Escape');
-    const u = await backend.user('ann@example.com'); await say(backend, u, 'yes', 5); await say(backend, u, 'yes', 4, 'P100'); const p = await visitor(browser, backend, u); await open(p); await expect.poll(() => p.evaluate(() => window.LDP_AUTH?.signedIn())).toBe(true); await account(p); await expect(p.locator('body')).toContainText('2 places checked'); await p.getByRole('button', { name: /sign out/i }).locator('visible=true').first().click(); await expect.poll(() => p.evaluate(() => window.LDP_AUTH.signedIn())).toBe(false); await p.context().close();
+    const u = await backend.user('ann@example.com'); await say(backend, u, 'yes', 5); await say(backend, u, 'yes', 4, 'P100'); const p = await visitor(browser, backend, u); await open(p); await expect.poll(() => p.evaluate(() => window.LDP_AUTH?.signedIn())).toBe(true); await account(p); await expect(p.locator('body')).toContainText(/2\s*places checked/); await p.getByRole('button', { name: /sign out/i }).locator('visible=true').first().click(); await expect.poll(() => p.evaluate(() => window.LDP_AUTH.signedIn())).toBe(false); await p.context().close();
   });
   test('delete my account: only after typing the word; posts, photos, files and login go', async ({ page, backend }) => {
     const u = await inAs(page, backend); await seed(backend, u, { comment: 'mine' }); await backend.addPhoto(u, ID); const o = await backend.user('bob@x.com'); await seed(backend, o, { comment: 'bobs' }); await open(page); await expect.poll(() => page.evaluate(() => window.LDP_AUTH?.signedIn())).toBe(true); await account(page); await page.getByRole('button', { name: /delete my account/i }).locator('visible=true').first().click();

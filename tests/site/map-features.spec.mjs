@@ -1,5 +1,5 @@
 // Spec section 2: the new map page. @feature
-import { test, expect, open, openPlace, details, closeAll, settled, expectCount, count, showFilters, hideFilters, setCheck, setSelect, search, expectOrigin, isPhone, locateButton, openResultsIfPhone, rowIds, visitor, signedIn } from '../lib/fixtures.mjs';
+import { test, expect, open, openPlace, openLink, details, closeAll, settled, expectCount, count, showFilters, hideFilters, setCheck, setSelect, search, expectOrigin, isPhone, locateButton, openResultsIfPhone, rowIds, visitor, signedIn } from '../lib/fixtures.mjs';
 import { PLACES, byId, nearest, W } from '../lib/site-data.mjs';
 const enc = (p) => p.enclosed === 'yes', OPEN = PLACES.find((p) => p.kind === 'open_off_lead_space');
 const S = (p) => p.safety || {}, n0 = (list) => list.length;
@@ -71,7 +71,8 @@ test.describe('safety box', () => {
 
 test.describe('safety filters', () => {
   const T = { f_fence: (v) => (p) => S(p).fence_min_cm == null ? null : S(p).fence_min_cm >= v, f_gap: (v) => (p) => S(p).gap_max_cm == null ? null : S(p).gap_max_cm <= v };
-  const split = (fs) => { const yes = [], unk = []; for (const p of PLACES) { const r = fs.map((f) => f(p)); if (r.includes(false)) continue; (r.includes(null) ? unk : yes).push(p); } return { yes, unk }; };
+  const split = (fs) => { const yes = [], unk = []; for (const p of PLACES) { const r = fs.map((f) => f(p)); // recorded as not fenced: fails a fence filter outright, so it is not one of the unknowns
+    if (r.includes(false) || (p.enclosed === 'no' && fs.length)) continue; (r.includes(null) ? unk : yes).push(p); } return { yes, unk }; };
   const unknowns = async (page, n) => { await hideFilters(page); await showAll(page); if (n) await expect(page.locator('#unknowns')).toContainText(new RegExp(`\\b${n} more places? ha(ve|s) no information`)); else await expect(page.locator('#unknowns')).toBeHidden(); };
   for (const [id, v] of [['f_fence', 100], ['f_fence', 120], ['f_fence', 150], ['f_gap', 10], ['f_gap', 8]]) test(`${id} ${v}`, async ({ page }) => { await open(page); await expect(page.locator('#unknowns')).toBeHidden(); await setSelect(page, id, String(v)); const w = split([T[id](v)]); await expectCount(page, w.yes.length); await unknowns(page, w.unk.length); });
   test('together, with unknowns shown and marked, and reset', async ({ page }) => {
@@ -79,7 +80,7 @@ test.describe('safety filters', () => {
     await page.locator('#unknowns [data-show-unknown]').click(); await expectCount(page, w.yes.length + w.unk.length); await expect(page.locator('#list li.it', { hasText: 'Not recorded' }).first()).toBeVisible();
     await showFilters(page); await page.locator(await isPhone(page) ? '#freset' : '#reset').click(); await expectCount(page, PLACES.length); await expect(page.locator('#f_fence')).toHaveValue(''); await unknowns(page, 0);
   });
-  test('double gate', async ({ page }) => { await open(page); await setCheck(page, 'f_dgate', true); await expectCount(page, n0(PLACES.filter((p) => S(p).double_gate))); await unknowns(page, n0(PLACES.filter((p) => !S(p).double_gate))); });
+  test('double gate', async ({ page }) => { await open(page); await setCheck(page, 'f_dgate', true); await expectCount(page, n0(PLACES.filter((p) => S(p).double_gate))); await unknowns(page, n0(PLACES.filter((p) => !S(p).double_gate && p.enclosed !== 'no'))); });
   test('a feature filter also says how many have no information', async ({ page }) => { await open(page); await setCheck(page, 'ft_water', true); await expectCount(page, n0(PLACES.filter((p) => p.features.includes('water')))); await hideFilters(page); await showAll(page); await expect(page.locator('#unknowns')).toContainText(/\d+ more places? ha(ve|s) no information/); });
 });
 
@@ -144,7 +145,7 @@ test.describe('search this area', () => {
 test.describe('outlines, links and words', () => {
   const drawn = (page, ring) => page.evaluate((r) => { let n = 0; window.DOGMAP.map.eachLayer((l) => { if (!(l instanceof L.Polygon)) return; const a = l.getLatLngs().flat(3); if (a.length && Math.abs(a[0].lat - r[0]) < 1e-5 && Math.abs(a[0].lng - r[1]) < 1e-5) n++; }); return n; }, ring[0]);
   test('outlines are drawn from zoom 15 only', async ({ page }) => { const id = Object.keys(W.OUTLINES || {}).find((i) => byId[i].enclosed === 'yes'); expect(id).toBeTruthy(); await open(page); await settled(page); const p = byId[id], r = W.OUTLINES[id]; await view(page, [p.lat, p.lng], 16); await expect.poll(() => drawn(page, r)).toBeGreaterThan(0); await view(page, [p.lat, p.lng], 13); await expect.poll(() => drawn(page, r)).toBe(0); });
-  test('an old id still opens the merged place', async ({ page }) => { await openPlace(page, 'O010'); await expect(details(page)).toContainText("Hopkins' Field"); });
+  test('an old id still opens the merged place', async ({ page }) => { await openLink(page, 'O010'); await expect(details(page)).toContainText("Hopkins' Field"); });
   test('Share gives the place page; a visitor place keeps its map link', async ({ page, backend }) => {
     await page.addInitScript(() => { navigator.share = async (o) => { window.shared = o.url; }; }); await openPlace(page, 'P099'); await details(page).locator('[data-share]').click(); await expect.poll(() => page.evaluate(() => window.shared)).toBe('https://sotnix.github.io/london-dog-parks/place/shandy-park-dog-area/');
     const a = await backend.user('ann@example.com'); await backend.as(a, (tx) => tx.query(`insert into public.user_places (name,lat,lng) values ('Ann Field',51.5,-0.1)`)); await backend.asAdminSql('update public.user_places set approved=true'); await openPlace(page, 'U1'); await details(page).locator('[data-share]').click(); await expect.poll(() => page.evaluate(() => window.shared)).toMatch(/#p=U1$/);
@@ -159,7 +160,7 @@ test.describe('outlines, links and words', () => {
 });
 
 test.describe('usage counts', () => {
-  const sent = (b) => b.log.filter((l) => l.path.endsWith('/rpc/count_event')).map((l) => Object.values(JSON.parse(l.body)).filter((x) => x != null).join(':'));
+  const sent = (b) => b.log.filter((l) => l.path.endsWith('/rpc/count_event')).map((l) => Object.values(JSON.parse(l.body)).filter((x) => x != null && x !== '').join(':'));
   test('counts what was done, never what was typed', async ({ page, backend }) => {
     await open(page); await search(page, 'zzsecretzz'); await expect(page.locator('#sugg [role=alert]')).toBeVisible(); await search(page, 'SE15'); await expectOrigin(page, 'SE15'); await openPlace(page, 'P009');
     await expect.poll(() => sent(backend)).toEqual(expect.arrayContaining(['search_empty', 'search_ok', 'open:P009'])); expect(JSON.stringify(backend.log)).not.toMatch(/zzsecretzz|SE15/); expect((await backend.sql(`select n::int from public.usage_daily where kind='open' and key='P009'`))[0].n).toBe(1);

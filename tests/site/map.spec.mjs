@@ -1,5 +1,5 @@
 // What the map page already did before the 2027 features: it must keep working.
-import { test, expect, open, count, expectCount, details, openPlace, closeDetails, closeAll, showFilters, hideFilters, setCheck, setSelect, search, expectOrigin, isPhone, locateButton, openResultsIfPhone, rowIds, toast, settled, signedIn, openPostForm, postForm } from '../lib/fixtures.mjs';
+import { test, expect, open, count, expectCount, details, openPlace, openLink, closeDetails, closeAll, showFilters, hideFilters, setCheck, setSelect, search, expectOrigin, isPhone, locateButton, openResultsIfPhone, rowIds, toast, settled, signedIn, openPostForm, pick, postForm } from '../lib/fixtures.mjs';
 import { PLACES, byId, nearest, km, W } from '../lib/site-data.mjs';
 
 const HERE = { latitude: 51.4791, longitude: -0.1527 }, O = { lat: HERE.latitude, lng: HERE.longitude };
@@ -79,7 +79,7 @@ test.describe('filters', () => {
   const CASES = [
     ['f_public', false, (p) => !free(p)], ['f_paid', false, (p) => p.kind !== 'private_secure_field'], ['f_open', false, (p) => p.kind !== 'open_off_lead_space'],
     ['f_t_high', false, (p) => trust(p) !== 'high'], ['f_t_medium', false, (p) => trust(p) !== 'medium'], ['f_t_low', false, (p) => trust(p) !== 'low'],
-    ['f_outside', false, (p) => !p.borough.startsWith('Outside')]];
+    ['f_outside', false, (p) => !/\((Essex|Herts|Surrey|Kent)\)|^Buckinghamshire/.test(p.borough)]];
   test('fence, type, trust and outside-London filters give the right numbers', async ({ page }) => {
     await open(page);
     await showFilters(page);
@@ -132,7 +132,7 @@ test.describe('filters', () => {
 
 test.describe('place links and details', () => {
   test('a shared #p= link opens that place with its facts', async ({ page }) => {
-    const d = await openPlace(page, 'P009'), p = byId.P009;
+    const d = await openLink(page, 'P009'), p = byId.P009;
     await expect(d).toContainText(p.name);
     await expect(d).toContainText(p.details.fence);
     await expect(d.locator('a', { hasText: 'Directions' })).toHaveAttribute('href', new RegExp(`destination=${p.lat},${p.lng}`));
@@ -141,7 +141,7 @@ test.describe('place links and details', () => {
   });
   test('a shared link leaves the map zoomed in on the place', async ({ page }) => {
     for (const id of ['P009', 'P100']) {
-      await openPlace(page, id); await settled(page);
+      await openLink(page, id); await settled(page);
       const at = await page.evaluate(() => { const m = window.DOGMAP.map, c = m.getCenter(); return { zoom: m.getZoom(), lat: c.lat, lng: c.lng }; });
       expect(at.zoom).toBeGreaterThanOrEqual(15);
       expect(km(at, byId[id]), 'map centre is near the place').toBeLessThan(1.5);
@@ -155,7 +155,7 @@ test.describe('place links and details', () => {
   });
   test('the whole form for writing about a place can be reached on screen', async ({ page, backend }) => {
     await signedIn(page, backend, await backend.user('ann@example.com'));
-    await openPlace(page, 'P009'); await openPostForm(page); await settled(page);
+    await openPlace(page, 'P009'); await openPostForm(page); await pick(page, 'stars', 4); await settled(page);
     const b = postForm(page).locator('button[type=submit]'); await b.scrollIntoViewIfNeeded();
     const seen = await b.evaluate((e) => { const r = e.getBoundingClientRect(), m = document.getElementById('app').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; return { onScreen: y > 0 && y < innerHeight, clear: e.contains(document.elementFromPoint(x, y)), pageMoved: document.getElementById('map').scrollTop !== 0 || m.top < 0 }; });
     expect(seen).toEqual({ onScreen: true, clear: true, pageMoved: false });
@@ -194,14 +194,14 @@ test.describe('place links and details', () => {
 
 test.describe('Back button and Escape', () => {
   test('Escape closes the open place', async ({ page }) => {
-    await openPlace(page, 'P009');
+    await openLink(page, 'P009');
     await page.keyboard.press('Escape');
     await expect(details(page)).toBeHidden();
   });
   test('Back closes the open place and stays on the page (phone)', async ({ page }) => {
     await open(page);
     test.skip(!(await isPhone(page)), 'on a wide screen details are a bubble on the map');
-    await openPlace(page, 'P009');
+    await openLink(page, 'P009');
     const u = page.url();
     await page.goBack();
     await expect(details(page)).toBeHidden();
@@ -240,6 +240,7 @@ test('works with the keyboard alone', async ({ page }) => {
   } else {
     await page.locator('input[name=enc][value=all]').focus(); await page.keyboard.press('ArrowLeft');
     await expectCount(page, PLACES.filter((p) => ['yes', 'likely'].includes(p.enclosed)).length);
+    await page.locator('#more > summary').focus(); await page.keyboard.press('Enter');
     await page.locator('#f_open').focus(); await page.keyboard.press('Space');
     await expect(page.locator('#f_open')).not.toBeChecked();
   }
