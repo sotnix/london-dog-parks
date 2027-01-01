@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delete my account · London dog parks</title>
+<style>:root{color-scheme:light dark;--bg:light-dark(#f6f7f2,#0f1a14);--panel:light-dark(#fff,#16241c);--ink:light-dark(#14261b,#e8efe9);--mute:light-dark(#5a6b60,#9fb2a6);--green:#1f5c3a;--green2:light-dark(#e3eee6,#1d3326);--line:light-dark(#d9e1db,#2a3d31);--link:light-dark(#1f5c3a,#8fd3a6);--no:#c8402f;--yes:#1f8a4c;--part:#e08a1e;--ball:#d4ef3a}
+body{font:16px/1.55 Inter,system-ui,sans-serif;max-width:720px;margin:0 auto;padding:24px 18px 40px;background:var(--bg);color:var(--ink)}h1{font-size:26px;line-height:1.2}h2{font-size:18px;margin-top:28px}a{color:var(--link)}li{margin:6px 0}ul{padding-left:20px}nav{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:32px;border-top:1px solid var(--line);padding-top:8px}nav a{min-height:44px;display:inline-flex;align-items:center}</style>
+<style>.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:6px 16px 16px;margin:20px 0}.card label{display:block;font-weight:600;font-size:14px;margin-bottom:4px}.card input{display:block;width:100%;box-sizing:border-box;font:16px Inter,system-ui,sans-serif;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);margin-bottom:12px}
+.b{min-height:46px;padding:6px 20px;border:0;border-radius:999px;background:var(--green);color:#fff;font:600 15px Inter,system-ui,sans-serif;cursor:pointer}.b.go{background:#b23324}.b:disabled{opacity:.45;cursor:default}.l{min-height:44px;border:0;background:none;color:var(--link);font:600 15px Inter,system-ui,sans-serif;text-decoration:underline;cursor:pointer}.msg{color:var(--mute);font-size:14px}</style>
+</head>
+<body>
+<h1>Delete my account</h1>
+<p>Use this page to delete your account for the London dog parks map and its Android app. You can also do it on the map or in the app, under "Your account" below the results.</p>
+<h2>What is deleted, for good and straight away</h2>
+<ul><li>your login and email address</li><li>your reviews, reports, comments and answers about fences</li><li>your photos and the places you added</li><li>your saved places and the list of people you hid</li></ul>
+<p>Daily usage totals stay, because they hold nothing about you. Places saved on this device stay on it until you clear them or remove the app.</p>
+<div id="da" class="card"><p class="msg">Loading…</p></div>
+<noscript><p>Deleting your account here needs JavaScript.</p></noscript>
+<p>Can't sign in? Open an issue at <a href="https://github.com/sotnix/london-dog-parks/issues">github.com/sotnix/london-dog-parks/issues</a> (don't post your email there) and we'll reply with how to confirm it's you.</p>
+<nav><a href="./">Back to the map</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></nav>
+<script src="vendor/supabase.js"></script>
+<script src="reports-config.js"></script>
+<script src="reports.js"></script>
+<script>
+(() => {
+const box = document.getElementById('da'), A = window.LDP_AUTH, P = window.LDP_POSTS;
+if (!A || !P) { box.innerHTML = '<p class="msg">Could not load. Check your connection and reload the page.</p>'; return; }
+let over = false;
+function draw() {
+  if (over) return;
+  if (!A.signedIn()) {
+    box.innerHTML = '<p>Sign in first, so we know it is your account.</p><button type="button" class="b si">Sign in</button>';
+    box.querySelector('.si').addEventListener('click', () => A.signIn('to delete your account'));
+    return;
+  }
+  box.innerHTML = `<p>Signed in as <b>${P.esc(A.email())}</b>. <button type="button" class="l so">Sign out</button></p><label for="dc">Type DELETE to confirm</label><input id="dc" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false"><button type="button" class="b go" disabled>Delete my account for good</button><p class="msg st" role="status"></p>`;
+  const i = box.querySelector('#dc'), g = box.querySelector('.go'), s = box.querySelector('.st');
+  box.querySelector('.so').addEventListener('click', () => A.signOut());
+  i.addEventListener('input', () => { g.disabled = i.value.trim().toUpperCase() !== 'DELETE'; });
+  g.addEventListener('click', async () => {
+    g.disabled = i.disabled = over = true;
+    try { await A.deleteAccount(t => { s.textContent = t; }); box.innerHTML = '<p role="status"><b>Your account and everything you posted is deleted.</b></p>'; }
+    catch (e) { over = false; s.textContent = e.message; g.disabled = i.disabled = false; }
+  });
+}
+addEventListener('ldpauth', draw); draw();
+})();
+</script>
+</body>
+</html>

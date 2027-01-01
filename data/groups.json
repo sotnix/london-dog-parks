@@ -1,0 +1,12 @@
+[
+{"id": "elvin-gardens", "name": "Elvin Gardens", "members": ["P002", "P003"]},
+{"id": "union-park", "name": "Union Park", "members": ["P004", "P005"]},
+{"id": "eel-brook-common", "name": "Eel Brook Common", "members": ["P028", "P040"]},
+{"id": "ravenscourt-park", "name": "Ravenscourt Park", "members": ["P033", "P038", "P039"]},
+{"id": "bedfont-lakes-country-park", "name": "Bedfont Lakes Country Park", "members": ["P045", "P049"]},
+{"id": "kennington-park", "name": "Kennington Park", "members": ["P055", "P060", "P063"]},
+{"id": "pasley-park", "name": "Pasley Park", "members": ["P082", "P083", "P084"]},
+{"id": "stepney-green-park", "name": "Stepney Green Park", "members": ["P100", "P101"]},
+{"id": "paddington-recreation-ground", "name": "Paddington Recreation Ground", "members": ["P118", "P119", "P123"]},
+{"id": "foxes-farm-fields", "name": "Foxes Farm Fields", "members": ["F009", "F010"]}
+]

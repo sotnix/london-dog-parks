@@ -9,7 +9,8 @@ import * as c from './checks.mjs';
 const PKG = 'io.github.sotnix.londondogparks';
 const OUT = 'results/android';
 fs.mkdirSync(OUT, { recursive: true });
-const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8' }).trim();
+// the whole system log can pass Node's default 1 MB limit for command output (ENOBUFS)
+const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).trim();
 const report = { device: {}, steps: [], suggestions: [], errors: [] };
 let failed = 0;
 
@@ -38,6 +39,38 @@ if (apk) adb('install', '-r', '-g', apk);
 adb('logcat', '-c');
 try { adb('shell', 'pm', 'grant', PKG, 'android.permission.ACCESS_FINE_LOCATION'); } catch {}
 adb('shell', 'am', 'force-stop', PKG);
+
+// The emulator's own apps sometimes hang while it boots, and Android then shows "Pixel Launcher isn't responding" on top of the app.
+// That dialog takes the real key presses (Back) although the page underneath still works, so switch such dialogs off and, if one is
+// already up, answer "Wait". A dialog about OUR app is never dismissed: it fails the run.
+try { adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1'); } catch {}
+const focusedWindow = () => adb('shell', 'dumpsys', 'window').match(/mCurrentFocus=(.*)/)?.[1] || '';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function tapDialogButton(text) {
+  adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml');
+  const b = adb('shell', 'cat', '/sdcard/ui.xml').match(new RegExp(`text="${text}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`));
+  if (b) adb('shell', 'input', 'tap', String((+b[1] + +b[3]) / 2 | 0), String((+b[2] + +b[4]) / 2 | 0));
+  return !!b;
+}
+async function appHasFocus(ms = 20_000) {
+  const end = Date.now() + ms;
+  let w = '';
+  while (Date.now() < end) {
+    w = focusedWindow();
+    if (w.includes('Not Responding') && w.includes(PKG)) throw new Error('The app itself is not responding: ' + w);
+    if (w.includes('Not Responding')) { try { tapDialogButton('Wait'); } catch {} } else if (w.includes(PKG)) return;
+    await sleep(300);
+  }
+  throw new Error(`The app's window does not have the focus, so a key press would go elsewhere. Focused: ${w || 'nothing'}`);
+}
+const keyboardShown = () => /mInputShown=true/.test(adb('shell', 'dumpsys', 'input_method'));
+async function pressBack() {
+  await appHasFocus();
+  // with the on-screen keyboard up, the first Back only closes the keyboard
+  await page.evaluate(() => document.activeElement?.blur?.());
+  for (let i = 0; i < 20 && keyboardShown(); i++) await sleep(200);
+  adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
+}
 
 let page;
 const watch = (p) => {
@@ -79,10 +112,9 @@ await step('Back button closes details instead of leaving the app', async () => 
   await c.openResultsIfPhone(page);
   await page.locator('#list li.it').first().click();
   await page.locator('#sheet').waitFor({ state: 'visible' });
-  adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
-  await page.locator('#sheet').waitFor({ state: 'hidden', timeout: 5000 });
-  const focus = adb('shell', 'dumpsys', 'window', 'windows');
-  if (!focus.includes(PKG)) throw new Error('App is no longer on screen after one Back press');
+  await pressBack();
+  await page.locator('#sheet').waitFor({ state: 'hidden', timeout: 10_000 });
+  if (!focusedWindow().includes(PKG)) throw new Error('App is no longer on screen after one Back press');
 });
 
 await step('Near me with location', async () => {
@@ -106,6 +138,7 @@ await step('no crashes or JavaScript errors', async () => {
   const crash = adb('logcat', '-d', '-b', 'crash');
   let anr = '';
   try { adb('shell', 'pidof', PKG); } catch { anr = 'process gone'; }
+  if (adb('logcat', '-d', '-v', 'brief').includes('ANR in ' + PKG)) throw new Error('The app stopped responding (ANR) during the run');
   if (crash.includes(PKG)) throw new Error('App crashed:\n' + crash.split('\n').slice(0, 15).join('\n'));
   if (anr) throw new Error('App process is not running at the end of the run');
   if (report.errors.length) throw new Error('JavaScript errors:\n' + report.errors.slice(0, 5).join('\n'));

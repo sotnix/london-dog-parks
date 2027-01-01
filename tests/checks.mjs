@@ -75,15 +75,12 @@ export async function openDetails(page) {
   await openResultsIfPhone(page);
   await item.scrollIntoViewIfNeeded();
   await item.click();
-  const phoneOrShort = await page.evaluate(() => getComputedStyle(document.getElementById('sheet')).display !== 'none');
-  if (phoneOrShort) {
-    await expect(page.locator('#sheet')).toBeVisible();
-    await expect(page.locator('#sheet h3')).toContainText(name.slice(0, 12));
-    await page.locator('#sheet .sh-close').click();
-    await expect(page.locator('#sheet')).toBeHidden();
-  } else {
-    await expect(page.locator('.leaflet-popup')).toBeVisible({ timeout: 10_000 });
-  }
+  // every screen size shows the place in #sheet (a bottom sheet on phones, a docked panel on wide screens), never a map popup
+  await expect(page.locator('#sheet')).toBeVisible();
+  await expect(page.locator('#sheet h3')).toContainText(name.slice(0, 12));
+  await expect(page.locator('.leaflet-popup')).toHaveCount(0);
+  await page.locator('#sheet .sh-close').click();
+  await expect(page.locator('#sheet')).toBeHidden();
   return { name };
 }
 

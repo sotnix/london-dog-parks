@@ -7,7 +7,8 @@ test.beforeEach(async ({ page }, info) => {
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !c.ignorable(m.text())) page.errors.push(m.text()); });
-  await page.goto('/');
+  await page.route(/supabase\.co\//, (r) => r.abort()); // never the live database
+  await page.goto(process.env.APP_URL || `http://localhost:${process.env.PORT || 4173}/`);
 });
 test.afterEach(async ({ page }, info) => {
   fs.mkdirSync('results/screens', { recursive: true });

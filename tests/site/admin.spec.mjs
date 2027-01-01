@@ -1,0 +1,63 @@
+// The admin panel: signing in, and the three tabs that exist today (comments and reports, new places, photos).
+import { test, expect, visitor, open, openPlace, details, rep, rowIds } from '../lib/fixtures.mjs';
+import { adminIn } from '../lib/admin.mjs';
+const post = (b, u, place, text, status = 'comment') => b.as(u, (tx) => tx.query('insert into public.reports (place_id,status,comment,nickname) values ($1,$2,$3,$4)', [place, status, text, 'Ann']), { ip: '198.51.100.9' });
+const addPlace = (b, u, name) => b.as(u, async (tx) => (await tx.query(`insert into public.user_places (name,lat,lng,enclosed) values ($1,51.5,-0.1,'yes') returning id`, [name])).rows[0].id);
+
+test('wrong password and people who are not admins stay out', async ({ page, backend }) => {
+  await backend.user('ann@example.com'); backend.passwords.set('ann@example.com', 'pw');
+  await page.goto('/admin.html');
+  await expect(page.locator('#login')).toBeVisible();
+  await page.locator('#email').fill('ann@example.com'); await page.locator('#pw').fill('wrong');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.locator('#lmsg')).toContainText('Invalid login');
+  await page.locator('#pw').fill('pw'); await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.locator('#lmsg')).toContainText('not an admin');
+  await expect(page.locator('#app')).toBeHidden();
+});
+test('comments and reports: search, hide (gone from the map), unhide, delete; sign out', async ({ page, backend, browser }) => {
+  const a = await backend.user('ann@example.com');
+  await post(backend, a, 'P009', 'Broken latch <b>', 'gate_broken'); await post(backend, a, 'P100', 'Nice trees');
+  await adminIn(page, backend);
+  await expect(page.locator('#rows tr')).toHaveCount(2);
+  await expect(page.locator('#rows')).toContainText('Broken latch <b>');
+  await expect(page.locator('#rows')).toContainText('Camden Square');
+  await page.locator('#q').fill('trees'); await expect(page.locator('#rows tr')).toHaveCount(1);
+  await page.locator('#q').fill('');
+  const row = page.locator('#rows tr', { hasText: 'Broken latch' });
+  await row.getByRole('button', { name: 'Hide' }).click();
+  await expect(row.getByRole('button', { name: 'Unhide' })).toBeVisible();
+  const other = await visitor(browser, backend, null);
+  await openPlace(other, 'P009'); await expect(rep(other)).toContainText(/No |Be the first/i); await expect(rep(other)).not.toContainText('Broken latch');
+  await row.getByRole('button', { name: 'Unhide' }).click(); await expect(row.getByRole('button', { name: 'Hide', exact: true })).toBeVisible();
+  await openPlace(other, 'P009'); await expect(rep(other)).toContainText('Broken latch');
+  await other.context().close();
+  await row.getByRole('button', { name: 'Delete' }).click(); await row.getByRole('button', { name: 'Keep' }).click();
+  await row.getByRole('button', { name: 'Delete' }).click(); await row.getByRole('button', { name: 'Delete' }).click();
+  await expect(page.locator('#rows tr')).toHaveCount(1);
+  expect((await backend.sql('select comment from public.reports')).map((r) => r.comment)).toEqual(['Nice trees']);
+  await page.locator('#out').click(); await expect(page.locator('#login')).toBeVisible();
+});
+test('new places and photos: approve both together, unapprove, hide, delete', async ({ page, backend, browser }) => {
+  const a = await backend.user('ann@example.com');
+  const id = await addPlace(backend, a, 'Hidden Gem'); await backend.addPhoto(a, 'U' + id, { caption: 'Gate', approved: false });
+  await adminIn(page, backend);
+  await expect(page.locator('#b_places')).toHaveText('1'); await expect(page.locator('#b_photos')).toHaveText('1');
+  await page.getByRole('button', { name: /New places/ }).or(page.getByRole('tab', { name: /New places/ })).click();
+  await expect(page.locator('#t_places')).toBeVisible(); await expect(page.locator('#t_reports')).toBeHidden();
+  await page.locator('#prows tr', { hasText: 'Hidden Gem' }).getByRole('button', { name: 'Approve' }).click();
+  await expect(page.locator('#b_places')).toBeHidden(); await expect(page.locator('#b_photos')).toBeHidden();
+  const other = await visitor(browser, backend, null);
+  await openPlace(other, 'U' + id); await expect(details(other).locator('.pho .th')).toHaveCount(1);
+  await page.locator('.tabs [data-tab=photos]').click(); await page.locator('#fshow').selectOption('all');
+  const ph = page.locator('.ph', { hasText: 'Gate' });
+  await ph.getByRole('button', { name: 'Unapprove' }).click(); await expect(ph.getByRole('button', { name: 'Approve', exact: true })).toBeVisible();
+  await ph.getByRole('button', { name: 'Delete' }).click(); await ph.getByRole('button', { name: 'Delete' }).click();
+  await expect(ph).toHaveCount(0); expect(backend.files.size).toBe(0);
+  await page.locator('.tabs [data-tab=places]').click(); await page.locator('#pshow').selectOption('all');
+  const row = page.locator('#prows tr', { hasText: 'Hidden Gem' });
+  await row.getByRole('button', { name: 'Hide' }).click(); await expect(row.getByRole('button', { name: 'Unhide' })).toBeVisible();
+  await open(other); expect(await rowIds(other)).not.toContain('U' + id); await other.context().close();
+  await row.getByRole('button', { name: 'Delete' }).click(); await row.getByRole('button', { name: 'Delete' }).click();
+  await expect(row).toHaveCount(0); expect(await backend.sql('select 1 from public.user_places')).toEqual([]);
+});

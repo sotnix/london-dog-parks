@@ -41,6 +41,8 @@ tr.hidden td{opacity:.55}
 .ph.hidden img{opacity:.4}
 .tag.pend{background:var(--part);color:#fff;border-color:var(--part)}
 .desc{white-space:pre-wrap}
+h2{font-size:15px;margin:16px 0 8px}.two{display:grid;grid-template-columns:1fr 1.4fr;gap:20px}@media (max-width:700px){.two{grid-template-columns:1fr}#t_usage td{display:table-cell}#t_usage tr{display:table-row}#t_usage tbody{display:table-row-group}#t_usage table{display:table}#t_usage thead{display:table-header-group}button,select,input{min-height:44px}}
+.meter{display:block;height:6px;border-radius:3px;background:#2f8f5b;margin-top:4px;min-width:2px}.num{text-align:right;font-variant-numeric:tabular-nums}.flagimg{width:110px;height:110px;object-fit:cover;border-radius:8px;display:block}
 @media (max-width:700px){thead{display:none}table,tbody,tr,td{display:block}tr{border-bottom:2px solid var(--line)}td{border:0;padding:4px 10px}}
 </style>
 </head>
@@ -55,7 +57,10 @@ tr.hidden td{opacity:.55}
     <span id="lmsg" class="muted"></span>
   </form>
   <section id="app" hidden>
-    <div class="tabs" role="tablist"><button data-tab="reports" aria-selected="true">Comments &amp; reports</button><button data-tab="places" aria-selected="false">New places<span class="badge" id="b_places" hidden></span></button><button data-tab="photos" aria-selected="false">Photos<span class="badge" id="b_photos" hidden></span></button></div>
+    <div class="tabs" role="tablist"><button data-tab="reports" aria-selected="true">Comments &amp; reports</button><button data-tab="places" aria-selected="false">New places<span class="badge" id="b_places" hidden></span></button><button data-tab="photos" aria-selected="false">Photos<span class="badge" id="b_photos" hidden></span></button><button data-tab="flags" aria-selected="false">Flagged<span class="badge" id="b_flags" hidden></span></button><button data-tab="warns" aria-selected="false">Warnings<span class="badge" id="b_warns" hidden></span></button><button data-tab="usage" aria-selected="false">Usage</button></div>
+    <section id="t_flags" hidden><div class="bar"><select id="gshow"><option value="open">Waiting for a decision</option><option value="done">Dismissed</option></select><button id="greload">Refresh</button></div><div class="stats" id="gstats"></div><table><thead><tr><th>When</th><th>Flagged as</th><th>Post</th><th></th></tr></thead><tbody id="grows"></tbody></table></section>
+    <section id="t_warns" hidden><div class="bar"><button id="wreload">Refresh</button></div><div class="stats" id="wstats"></div><table><thead><tr><th>Since</th><th>Place</th><th>Warning</th><th></th></tr></thead><tbody id="wrows"></tbody></table><p class="muted">Clearing removes the warning from the map. The report itself stays, and a newer report brings a warning back.</p></section>
+    <section id="t_usage" hidden><div class="bar"><button id="ureload">Refresh</button></div><div class="stats" id="ustats"></div><div class="two"><div><h2>Last 30 days</h2><table><tbody id="ukinds"></tbody></table><h2>Filters used</h2><table><tbody id="ufilters"></tbody></table></div><div><h2>Top places</h2><table><thead><tr><th>Place</th><th>Opened</th><th>Directions</th><th>Shared</th></tr></thead><tbody id="uplaces"></tbody></table></div></div></section>
     <section id="t_places" hidden><div class="bar"><select id="pshow"><option value="pending">Waiting for approval</option><option value="all">All</option><option value="live">Approved and visible</option><option value="hidden">Hidden</option></select><button id="preload">Refresh</button></div><div class="stats" id="pstats"></div><table><thead><tr><th>When</th><th>Place</th><th>Details</th><th>By</th><th></th></tr></thead><tbody id="prows"></tbody></table></section>
     <section id="t_photos" hidden><div class="bar"><select id="fshow"><option value="pending">Waiting for approval</option><option value="all">All</option><option value="live">Approved and visible</option><option value="hidden">Hidden</option></select><button id="freload">Refresh</button></div><div class="stats" id="fstats"></div><div class="grid" id="frows"></div></section>
     <section id="t_reports">
@@ -78,7 +83,8 @@ tr.hidden td{opacity:.55}
 (() => {
 const C = window.REPORTS, $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const ST = { still_there: ['Still there', 'ok'], fenced: ['Fully fenced', 'ok'], gate_broken: ['Gate or fence broken', 'warn'], not_fenced: ['Not fenced', 'bad'], closed: ['Closed or gone', 'bad'], other: ['Other', ''], comment: ['Comment', ''] };
+const ST = { still_there: ['Still there', 'ok'], fenced: ['Fully fenced', 'ok'], gate_broken: ['Gate or fence broken', 'warn'], not_fenced: ['Not fenced', 'bad'], closed: ['Closed or gone', 'bad'], fixed: ['Fixed', 'ok'], other: ['Other', ''], comment: ['Comment', ''], visit: ['Visit review', ''] };
+const extra = r => (r.stars ? ` ${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)}` : '') + (r.secure ? ` <span class="muted">secure ${+r.secure}/5</span>` : '') + (r.tags?.length ? `<div class="muted">${esc(r.tags.join(', ').replace(/_/g, ' '))}</div>` : '');
 const PLACES = Object.fromEntries((window.DOGPARKS || []).map(p => [p.id, p]));
 const UP = {};
 const placeName = id => UP[id] ? `${UP[id].name} (added by a visitor)` : PLACES[id] ? `${PLACES[id].name}${PLACES[id].borough ? ' · ' + PLACES[id].borough : ''}` : id;
@@ -87,7 +93,8 @@ if (!C || !window.supabase) { $('#msg').textContent = 'Reports are not set up.';
 // Separate storage from the map so the admin login never mixes with a visitor account.
 const sb = window.supabase.createClient(C.url, C.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'ldp-admin' } });
 const PAGE = 200;
-let rows = [], done = false;
+const COLS = 'id,place_id,status,comment,nickname,created_at,updated_at,hidden,user_id';
+let rows = [], done = false, NEW = false; // NEW: setup/supabase-visits.sql has been run
 
 async function start() {
   const { data: { session } } = await sb.auth.getSession();
@@ -95,13 +102,17 @@ async function start() {
   const { data: ok, error } = await sb.rpc('is_admin');
   if (error || !ok) { await sb.auth.signOut(); return showLogin('This account is not an admin.'); }
   $('#login').hidden = true; $('#app').hidden = false; $('#out').hidden = false;
-  rows = []; done = false; await loadUP(); await loadPhotos(); renderUP(); await more();
+  rows = []; done = false;
+  const ps = await sb.rpc('place_stats'); NEW = !ps.error;
+  document.querySelectorAll('[data-tab=flags],[data-tab=warns],[data-tab=usage]').forEach(b => { b.hidden = !NEW; });
+  await loadUP(); await loadPhotos(); renderUP(); await more();
+  if (NEW) { await loadFlags(); await loadWarns(); await loadUsage(); }
 }
 function showLogin(m) { $('#app').hidden = true; $('#out').hidden = true; $('#login').hidden = false; $('#lmsg').textContent = m || ''; }
 
 async function more() {
   $('#msg').textContent = 'Loading…';
-  let q = sb.from('reports').select('id,place_id,status,comment,nickname,created_at,updated_at,hidden,user_id').order('created_at', { ascending: false }).limit(PAGE);
+  let q = sb.from('reports').select(COLS + (NEW ? ',stars,secure,tags' : '')).order('created_at', { ascending: false }).limit(PAGE);
   if (rows.length) q = q.lt('created_at', rows[rows.length - 1].created_at);
   const { data, error } = await q;
   if (error) { $('#msg').textContent = 'Could not load reports: ' + error.message; return; }
@@ -120,7 +131,7 @@ function render() {
     return `<tr data-id="${r.id}" class="${r.hidden ? 'hidden' : ''}">
       <td>${esc(when(r.created_at))}${r.updated_at ? `<div class="muted">edited ${esc(when(r.updated_at))}</div>` : ''}</td>
       <td>${esc(placeName(r.place_id))}<div class="muted">${esc(r.place_id)}</div></td>
-      <td><b class="${s[1]}">${esc(s[0])}</b>${r.hidden ? '<span class="tag">hidden</span>' : ''}${r.comment ? `<div>${esc(r.comment)}</div>` : ''}</td>
+      <td><b class="${s[1]}">${esc(s[0])}</b>${extra(r)}${r.hidden ? '<span class="tag">hidden</span>' : ''}${r.comment ? `<div>${esc(r.comment)}</div>` : ''}</td>
       <td>${esc(r.nickname || '—')}<div class="muted">${r.user_id ? 'device ' + esc(r.user_id.slice(0, 8)) : 'no account'}</div></td>
       <td><div class="acts"><button data-a="hide">${r.hidden ? 'Unhide' : 'Hide'}</button><button data-a="del" class="danger">Delete</button></div></td></tr>`;
   }).join('') || '<tr><td colspan="5" class="muted">No reports match.</td></tr>';
@@ -149,7 +160,7 @@ $('#rows').addEventListener('click', async e => {
 document.querySelector('.tabs').addEventListener('click', e => {
   const b = e.target.closest('button[data-tab]'); if (!b) return;
   document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-selected', x === b));
-  for (const t of ['reports', 'places', 'photos']) $('#t_' + t).hidden = t !== b.dataset.tab;
+  for (const t of ['reports', 'places', 'photos', 'flags', 'warns', 'usage']) $('#t_' + t).hidden = t !== b.dataset.tab;
 });
 const stateOf = r => r.hidden ? 'hidden' : r.approved ? 'live' : 'pending';
 const keep = (r, f) => f === 'all' || stateOf(r) === f;
@@ -234,6 +245,116 @@ $('#frows').addEventListener('click', async e => {
 });
 $('#fshow').addEventListener('change', renderPhotos);
 $('#freload').addEventListener('click', loadPhotos);
+
+// ---- flagged posts: one line per post, however many people flagged it ----
+const WHY = { spam: 'Spam', offensive: 'Offensive', wrong: 'Wrong or out of date', unsafe: 'Unsafe', privacy: 'Privacy', other: 'Other' };
+const TAB = { report: 'reports', photo: 'photos', place: 'user_places' };
+let flags = [], items = {};
+async function loadFlags() {
+  const { data, error } = await sb.from('content_flags').select('id,kind,item_id,reason,note,created_at,resolved_at').order('created_at', { ascending: false }).limit(1000);
+  if (error) { $('#gstats').textContent = 'Could not load flags: ' + error.message; return; }
+  const got = {};
+  for (const [kind, cols] of [['report', COLS + ',stars,secure,tags'], ['photo', 'id,place_id,path,caption,nickname,user_id,approved,hidden,created_at'], ['place', 'id,name,description,nickname,user_id,approved,hidden,created_at']]) {
+    const ids = [...new Set(data.filter(f => f.kind === kind).map(f => f.item_id.replace(/^U/, '')).filter(x => /^\d+$/.test(x)))];
+    if (!ids.length) continue;
+    const r = await sb.from(TAB[kind]).select(cols).in('id', ids);
+    if (r.error) { $('#gstats').textContent = 'Could not load the flagged posts: ' + r.error.message; return; }
+    for (const x of r.data) got[kind + ' ' + (kind === 'place' ? 'U' : '') + x.id] = x;
+  }
+  flags = data; items = got; renderFlags();
+}
+function renderFlags() {
+  const groups = {};
+  for (const f of flags) if (!!f.resolved_at === ($('#gshow').value === 'done')) (groups[f.kind + ' ' + f.item_id] ||= []).push(f);
+  const open = new Set(flags.filter(f => !f.resolved_at).map(f => f.kind + ' ' + f.item_id)).size;
+  badge('#b_flags', open);
+  $('#gstats').textContent = `${open} post${open === 1 ? '' : 's'} waiting`;
+  $('#grows').innerHTML = Object.entries(groups).map(([k, fs]) => {
+    const [kind, id] = k.split(' '), x = items[k], listed = kind === 'place' && !/^U/.test(id);
+    const what = listed ? `<b>${esc(placeName(id))}</b> <span class="muted">listed place, edit it in data/places.csv</span>` : !x ? '<span class="muted">Already deleted</span>'
+      : kind === 'report' ? `<b>${esc(placeName(x.place_id))}</b><div>${esc((ST[x.status] || ST.other)[0])}${extra(x)}</div>${x.comment ? `<div class="desc">${esc(x.comment)}</div>` : ''}`
+      : kind === 'photo' ? `<b>${esc(placeName(x.place_id))}</b><a href="${PUB + esc(x.path)}" target="_blank" rel="noopener"><img class="flagimg" src="${PUB + esc(x.path)}" alt="Flagged photo" loading="lazy"></a>${x.caption ? esc(x.caption) : ''}`
+      : `<b>${esc(x.name)}</b>${x.description ? `<div class="desc">${esc(x.description)}</div>` : ''}`;
+    return `<tr data-k="${esc(k)}"><td>${esc(when(fs[0].created_at))}</td><td><b>${esc({ report: 'Comment or review', photo: 'Photo', place: 'Place' }[kind])}</b>${fs.map(f => `<div>${esc(WHY[f.reason] || f.reason)}${f.note ? `: ${esc(f.note)}` : ''}</div>`).join('')}</td><td>${what}${x?.hidden ? ' <span class="tag">hidden</span>' : ''}${x ? `<div class="muted">by ${esc(x.nickname || 'no name')}</div>` : ''}</td>
+      <td><div class="acts">${x ? `<button data-a="hide">${x.hidden ? 'Unhide' : 'Hide'}</button><button data-a="del" class="danger">Delete</button>` : ''}${fs[0].resolved_at ? '' : '<button data-a="ok">Dismiss flag</button>'}</div></td></tr>`;
+  }).join('') || '<tr><td colspan="4" class="muted">Nothing here.</td></tr>';
+}
+async function resolveFlags(k) {
+  const [kind, id] = k.split(' '), at = new Date().toISOString();
+  const { error } = await sb.from('content_flags').update({ resolved_at: at }).eq('kind', kind).eq('item_id', id).is('resolved_at', null);
+  if (error) { $('#msg').textContent = 'Could not dismiss it: ' + error.message; return false; }
+  for (const f of flags) if (f.kind === kind && f.item_id === id && !f.resolved_at) f.resolved_at = at;
+  return true;
+}
+$('#grows').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const k = b.closest('tr').dataset.k, [kind, id] = k.split(' '), x = items[k], acts = b.parentElement, fail = m => { $('#msg').textContent = 'Could not change it: ' + m; renderFlags(); };
+  $('#msg').textContent = '';
+  if (b.dataset.a === 'no') return renderFlags();
+  if (b.dataset.a === 'del') { acts.innerHTML = '<span class="muted">Delete for good?</span><button data-a="yes" class="danger">Delete</button><button data-a="no">Keep</button>'; return; }
+  acts.querySelectorAll('button').forEach(y => { y.disabled = true; });
+  if (b.dataset.a === 'hide') {
+    const { data, error } = await sb.from(TAB[kind]).update({ hidden: !x.hidden }).eq('id', x.id).select('hidden');
+    if (error || !data?.length) return fail(error?.message || 'not allowed');
+    x.hidden = data[0].hidden; if (x.hidden) await resolveFlags(k); // hiding is the decision
+  } else if (b.dataset.a === 'yes') {
+    if (kind === 'photo') { if (!(await delPhoto(x))) return fail('the photo was not deleted'); }
+    else {
+      if (kind === 'place') for (const ph of photos.filter(p => p.place_id === id)) await delPhoto(ph);
+      const { data, error } = await sb.from(TAB[kind]).delete().eq('id', x.id).select('id');
+      if (error || !data?.length) return fail(error?.message || 'not allowed');
+    }
+    delete items[k]; await resolveFlags(k);
+  } else if (!(await resolveFlags(k))) return renderFlags();
+  renderFlags();
+  // the other tabs show the same posts
+  await loadUP(); await loadPhotos(); rows = []; done = false; await more(); await loadWarns();
+});
+$('#gshow').addEventListener('change', renderFlags);
+$('#greload').addEventListener('click', loadFlags);
+
+// ---- live warnings ----
+const WARN = { gate_broken: 'Gate or fence broken', fence_gap: 'Gap in the fence', not_fenced: 'Not fully fenced', closed: 'Closed or gone' };
+let warns = [];
+async function loadWarns() {
+  const { data, error } = await sb.rpc('place_stats');
+  if (error) { $('#wstats').textContent = 'Could not load warnings: ' + error.message; return; }
+  warns = data.filter(r => r.warning).sort((a, b) => new Date(b.warning_at) - new Date(a.warning_at));
+  badge('#b_warns', warns.length);
+  $('#wstats').textContent = `${warns.length} live warning${warns.length === 1 ? '' : 's'} on the map`;
+  $('#wrows').innerHTML = warns.map(w => `<tr data-id="${esc(w.place_id)}"><td>${esc(when(w.warning_at))}</td><td><b>${esc(placeName(w.place_id))}</b><div class="muted">${esc(w.place_id)} · <a href="./#p=${encodeURIComponent(w.place_id)}" target="_blank" rel="noopener">open on map</a></div></td><td><b class="warn">${esc(WARN[w.warning] || w.warning)}</b></td><td><div class="acts"><button data-a="clear">Clear warning</button></div></td></tr>`).join('') || '<tr><td colspan="4" class="muted">No live warnings.</td></tr>';
+}
+$('#wrows').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  b.disabled = true; $('#msg').textContent = '';
+  const { error } = await sb.from('warning_clears').insert({ place_id: b.closest('tr').dataset.id });
+  if (error) { $('#msg').textContent = 'Could not clear it: ' + error.message; b.disabled = false; return; }
+  loadWarns();
+});
+$('#wreload').addEventListener('click', loadWarns);
+
+// ---- usage, last 30 days ----
+const UK = { open: 'Places opened', directions: 'Directions', share: 'Places shared', near_me: 'Near me', search_ok: 'Searches that found something', search_empty: 'Searches that found nothing', filter: 'Filters used', save: 'Places saved' };
+async function loadUsage() {
+  const from = new Date(Date.now() - 29 * 864e5).toISOString().slice(0, 10), all = [];
+  for (let i = 0; i < 40; i++) { // the server sends at most 1,000 rows at a time
+    const { data, error } = await sb.from('usage_daily').select('day,kind,key,n').gte('day', from).order('day').order('kind').order('key').range(i * 1000, i * 1000 + 999);
+    if (error) { $('#ustats').textContent = 'Could not load usage: ' + error.message; return; }
+    all.push(...data); if (data.length < 1000) break;
+  }
+  const kinds = {}, place = {}, filt = {};
+  for (const r of all) {
+    kinds[r.kind] = (kinds[r.kind] || 0) + r.n;
+    if (r.kind === 'filter') filt[r.key] = (filt[r.key] || 0) + r.n;
+    else if (['open', 'directions', 'share'].includes(r.kind)) (place[r.key] ||= { open: 0, directions: 0, share: 0 })[r.kind] += r.n;
+  }
+  const bars = o => { const l = Object.entries(o).sort((a, b) => b[1] - a[1]), top = l[0]?.[1] || 1; return l.map(([k, n]) => `<tr><td>${esc(k)}<span class="meter" style="width:${n / top * 100}%"></span></td><td class="num">${n.toLocaleString('en-GB')}</td></tr>`).join('') || '<tr><td class="muted">Nothing counted yet.</td></tr>'; };
+  $('#ustats').textContent = `Totals since ${new Date(from).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}. One visitor adds at most 10 of the same thing a day.`;
+  $('#ukinds').innerHTML = bars(Object.fromEntries(Object.entries(kinds).map(([k, n]) => [UK[k] || k, n])));
+  $('#ufilters').innerHTML = bars(filt);
+  $('#uplaces').innerHTML = Object.entries(place).sort((a, b) => b[1].open - a[1].open || b[1].directions - a[1].directions).slice(0, 20).map(([id, p]) => `<tr><td>${esc(placeName(id))}</td><td class="num">${p.open}</td><td class="num">${p.directions}</td><td class="num">${p.share}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nothing counted yet.</td></tr>';
+}
+$('#ureload').addEventListener('click', loadUsage);
 
 $('#q').addEventListener('input', render);
 $('#show').addEventListener('change', render);
