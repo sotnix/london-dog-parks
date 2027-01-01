@@ -214,11 +214,8 @@ const PUB = C.url.replace(/\/$/, '') + '/storage/v1/object/public/photos/';
 const NONE = { reviews: 0, stars: null, secure: null, confirms: 0, last_confirmed: null, warning: null, warning_at: null, photo: null };
 const placeOf = id => window.DOGMAP?.data().find(x => x.id === id);
 const isOpen = d => d?.kind === 'open_off_lead_space';
-// redrawing the pins closes an open map popup, so wait until it is closed
-function whenNoPopup(fn) {
-  const m = window.DOGMAP?.map, p = m?._popup;
-  if (p && p.isOpen?.()) m.once('popupclose', () => setTimeout(() => whenNoPopup(fn), 60)); else fn();
-}
+// details open in a panel, not in a map popup, so the pins can be redrawn at any time
+const whenNoPopup = fn => fn();
 async function loadStats() {
   if (!window.DOGMAP) { settle(false); return; }
   let res; try { res = await sb.rpc('place_stats'); } catch (e) { res = { error: e }; }
@@ -795,8 +792,8 @@ addEventListener('placepopup', e => {
 });
 // a shared link can open the details before this file or community.js has loaded: each announces them again
 const announce = window.LDP_POSTS.announce = () => {
-  const box = document.querySelector('.rep[data-id]')?.closest('.leaflet-popup, #sheet'), p = window.DOGMAP?.map._popup;
-  if (box) dispatchEvent(new CustomEvent('placepopup', { detail: { el: box, update: box.id === 'sheet' || !p ? () => {} : () => { p._updateLayout(); p._updatePosition(); p._adjustPan?.(); } } }));
+  const box = document.querySelector('.rep[data-id]')?.closest('#sheet');
+  if (box) dispatchEvent(new CustomEvent('placepopup', { detail: { el: box, update: () => {} } }));
 };
 announce();
 READY.then(ok => { if (ok) { TERMS.load(); sb.auth.getSession().then(({ data }) => { setUser(data.session); resume(); }); } });
