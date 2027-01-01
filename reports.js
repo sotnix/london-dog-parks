@@ -28,7 +28,7 @@ const ago = window.AGO = t => {
   const s = (Date.now() - new Date(t)) / 1000;
   if (s < 3600) return Math.max(1, Math.round(s / 60)) + ' min ago';
   if (s < 86400) return Math.round(s / 3600) + ' h ago';
-  if (s < 86400 * 30) return Math.round(s / 86400) + ' days ago';
+  if (s < 86400 * 30) { const d = Math.round(s / 86400); return d + (d === 1 ? ' day ago' : ' days ago'); }
   return new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 };
 const NICK = 'ldp-nickname';
@@ -275,7 +275,7 @@ const TERMS = (() => {
 const HKEY = 'ldp-hidden';
 const HIDDEN = {
   all: () => jget(HKEY) || {},
-  has: id => !!id && id !== me && !!HIDDEN.all()[id],
+  has: id => !!id && id !== me && Object.hasOwn(HIDDEN.all(), id),
   put(o) { jset(HKEY, o); dispatchEvent(new Event('ldphidden')); },
   add(id, name) { HIDDEN.put({ ...HIDDEN.all(), [id]: name || '' }); window.DOGMAP?.toast('Their posts are hidden. Undo this in Your account, below the results.', 5000); },
   remove(id) { const o = HIDDEN.all(); delete o[id]; HIDDEN.put(o); }

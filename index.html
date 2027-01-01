@@ -516,7 +516,7 @@ function statLine(s){if(!s)return '';const a=[];
 function safetyHtml(d){const s=d.safety||{},cm=v=>v==null?null:`${Math.round(v*10)/10} cm`,nl=x=>String(x).replace(/^./,c=>c.toUpperCase());
  const g=[s.gates!=null?`${s.gates} gate${+s.gates===1?'':'s'}`:'',s.double_gate?'double gate':''].filter(Boolean).join(', ')+(s.gate_gap_cm!=null?`${s.gates!=null||s.double_gate?', ':''}${cm(s.gate_gap_cm)} gap`:'');
  const cell=(l,v,c='')=>`<div${c==='w'?' class="w"':''}><dt>${l}</dt><dd class="${v?(c==='w'?'':c):'nm'}">${v?esc(v):'Not measured'}</dd></div>`;
- const sd={yes:'Small dogs: recorded as safe.',caution:'Small dogs: take care here.',no:'Small dogs: not safe here.'}[String(d.small_dog_safe||'').toLowerCase()];
+ const sd={yes:'Small dogs: recorded as suitable.',caution:'Small dogs: take care here.',no:'Small dogs: recorded as not suitable.'}[String(d.small_dog_safe||'').toLowerCase()];
  return `<section class="safety" aria-label="Escape safety"><h4>Escape safety${s.as_of?`<span>Measured ${esc(human(s.as_of))}</span>`:''}</h4>`+(d.enclosed==='no'?'<p style="margin:0 0 8px">Recorded as not fenced.</p>':'')+
  `<dl>${cell('Lowest fence',cm(s.fence_min_cm),'lg')}${cell('Widest gap',cm(gapOf(d)),'lg')}${cell('Fence on the road side',cm(s.road_side_cm))}${cell('Gate',g&&nl(g))}${cell('Gate condition',s.gate_issue&&nl(s.gate_issue),'w')}</dl>`+
  (d.details?.fence||d.details?.gates?`<p class="src">As described in the source.${['fence','gates'].filter(k=>d.details[k]).map(k=>` <br><strong>${DLAB[k]}:</strong> ${esc(d.details[k])}`).join('')}</p>`:'')+

@@ -231,7 +231,7 @@ function placePage(p) {
   const hasCm = ['fence_min_cm', 'gap_max_cm', 'gate_gap_cm', 'road_side_cm'].some(k => has(s[k]));
   const kindWord = p.kind === 'private_secure_field' ? 'paid secure dog field' : p.kind === 'open_off_lead_space' ? 'open off-lead space' : 'dog area';
   const facts = [has(s.fence_min_cm) && `lowest fence ${s.fence_min_cm} cm`, has(s.gap_max_cm) && `widest gap ${s.gap_max_cm} cm`].filter(Boolean).join(', ');
-  const description = `${ENC[e][0]}${e === 'unknown' ? ':' : ''} ${kindWord} in ${boroughText(p)}${paid ? '' : ', free to use'}. ${facts ? cap(facts) + '. ' : ''}Address, features, sources and nearby fully enclosed places.`;
+  const description = `${p.name}: ${ENC[e][0]}${e === 'unknown' ? ':' : ''} ${kindWord} in ${boroughText(p)}${paid ? '' : ', free to use'}. ${facts ? cap(facts) + '. ' : ''}Address, features, sources and nearby fully enclosed places.`;
   const title = `${p.name}${p.name.includes(p.borough) ? '' : `, ${boroughText(p)}`} | London dog parks`;
 
   const warnings = [];
