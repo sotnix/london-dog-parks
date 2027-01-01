@@ -79,6 +79,7 @@ textarea{width:100%;min-height:120px;font:13px ui-monospace,monospace;border:1px
 .acts .btn.pri{background:var(--green);color:#fff;border-color:var(--green)}
 details.more{margin-top:8px;border-top:1px solid var(--line)}
 details.more summary{min-height:40px;display:flex;align-items:center;font-weight:600;cursor:pointer;font-size:14px}
+details.more summary::after{content:"▸";margin-left:6px}details.more[open] summary::after{content:"▾"}
 details.more ul{margin:4px 0 6px;padding-left:18px}
 details.more a,.place a{color:var(--link)}
 .leaflet-container{font:14px Inter,sans-serif;background:var(--outside)}
