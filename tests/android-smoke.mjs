@@ -9,7 +9,8 @@ import * as c from './checks.mjs';
 const PKG = 'io.github.sotnix.londondogparks';
 const OUT = 'results/android';
 fs.mkdirSync(OUT, { recursive: true });
-const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8' }).trim();
+// the whole system log can pass Node's default 1 MB limit for command output (ENOBUFS)
+const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).trim();
 const report = { device: {}, steps: [], suggestions: [], errors: [] };
 let failed = 0;
 
