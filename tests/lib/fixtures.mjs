@@ -66,7 +66,10 @@ export const settled = (page) => page.evaluate(() => new Promise((done) => {
   const tick = () => { const s = m.getZoom() + '|' + m.getCenter(), now = performance.now(); if (s !== last || document.querySelector('.leaflet-zoom-anim')) { last = s; since = now; } if (now - since > 350) done(); else requestAnimationFrame(tick); };
   tick();
 }));
-export async function openPlace(page, id) { await open(page, '#p=' + id); await expect(details(page)).toBeVisible(); await settled(page); return details(page); }
+// A shared link, as a visitor follows it. Only the tests about links use this, so a link fault does not hide every other result.
+export async function openLink(page, id) { await open(page, '#p=' + id); await expect(details(page)).toBeVisible(); await settled(page); await expect(details(page), 'still open once the map has stopped').toBeVisible(); return details(page); }
+// The same place opened from the page, for tests about what is inside it.
+export async function openPlace(page, id) { await open(page); await settled(page); await expect.poll(() => page.evaluate((i) => window.DOGMAP.open(i), id)).toBe(true); await expect(details(page)).toBeVisible(); await settled(page); return details(page); }
 export async function closeDetails(page) {
   const d = details(page);
   await d.locator('.sh-close, .leaflet-popup-close-button').first().click();
@@ -74,7 +77,11 @@ export async function closeDetails(page) {
 }
 // for tests where closing is not the point
 export const closeAll = async (page) => { await page.evaluate(() => window.DOGMAP.closeOverlays()); await expect(details(page)).toBeHidden(); };
-export async function showFilters(page) { if (await isPhone(page) && await page.locator('#fpanel').isHidden()) { await page.locator('#filtbtn').click(); await expect(page.locator('#fpanel')).toBeVisible(); } }
+export async function showFilters(page) {
+  if (await isPhone(page)) { if (await page.locator('#fpanel').isHidden()) { await page.locator('#filtbtn').click(); await expect(page.locator('#fpanel')).toBeVisible(); } return; }
+  // on a wide screen most filters sit in a collapsed "More filters" block
+  if (await page.locator('#more').evaluate((e) => !e.open)) await page.locator('#more > summary').click();
+}
 export async function hideFilters(page) { if (await isPhone(page) && await page.locator('#fpanel').isVisible()) { await page.locator('#fshow').click(); await expect(page.locator('#fpanel')).toBeHidden(); } }
 export async function setCheck(page, id, on) {
   await showFilters(page);
@@ -99,11 +106,11 @@ export async function openPostForm(page) {
   const d = details(page), f = d.locator('.visit, .rep details').first();
   await f.waitFor({ state: 'attached' });
   await d.evaluate((root) => { const v = root.querySelector('.visit') || root.querySelector('.rep details form'); for (let e = v; e && e !== root; e = e.parentElement) if (e.tagName === 'DETAILS' && !e.open) e.querySelector('summary').click(); });
-  if (await d.locator('.visit').count() && !(await d.locator('.visit textarea').first().isVisible())) await d.getByRole('button', { name: /review|visit|been here/i }).first().click();
   return postForm(page);
 }
 export async function agreeTerms(page) { const t = page.locator('input[type=checkbox][name*=terms], input[type=checkbox][id*=terms], label:has(a[href*="terms"]) input[type=checkbox]').locator('visible=true').first(); if (await t.count() && !(await t.isChecked())) await t.check({ force: true }); }
-export const visitInput = (page, name, value) => details(page).locator(`.visit input[name*="${name}"][value="${value}"]`).first();
+const RATING = { stars: '.stars', secure: '.shd' }; // the two rows of the form; the inputs' names are generated
+export const visitInput = (page, name, value) => details(page).locator(`.visit ${RATING[name]} input[value="${value}"]`).first();
 export async function pick(page, name, value) { const i = visitInput(page, name, value); await i.evaluate((e) => (e.closest('label') || document.querySelector(`label[for="${e.id}"]`) || e).click()); await expect(i).toBeChecked(); }
 export const submitPost = async (page) => { await agreeTerms(page); await press(postForm(page).getByRole('button', { name: /^post/i })); };
 // by keyboard: on a wide screen the button may be outside the map (map.spec.mjs checks that separately)

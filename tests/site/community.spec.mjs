@@ -1,5 +1,5 @@
 // Comments, photos, places added by visitors and signing in, against the real database rules. All of this existed before 2027.
-import { test, expect, open, openPlace, details, closeAll, settled, signedIn, visitor, toast, pastBotTrap, signInBox, postForm, openPostForm, pick, submitPost, rep, isPhone, rowIds, hasVisits } from '../lib/fixtures.mjs';
+import { test, expect, open, openPlace, details, closeAll, settled, signedIn, visitor, toast, pastBotTrap, signInBox, postForm, openPostForm, pick, submitPost, agreeTerms, rep, isPhone, rowIds, hasVisits } from '../lib/fixtures.mjs';
 import { png } from '../lib/png.mjs';
 
 const ID = 'P009';
@@ -151,7 +151,7 @@ test.describe('photos', () => {
     await strip(page).locator('input[type=file]').setInputFiles([picture(1), picture(2)]);
     await expect(strip(page).locator('.prev img')).toHaveCount(2);
     await strip(page).getByLabel('Caption').fill('By the <gate>');
-    await strip(page).getByRole('button', { name: 'Upload' }).click();
+    await agreeTerms(page); await strip(page).getByRole('button', { name: 'Upload' }).click();
     await expect(strip(page).locator('.th')).toHaveCount(2);
     await expect(strip(page)).toContainText('once they are approved');
     await expect(strip(page).locator('.pend')).toHaveCount(2);
@@ -182,7 +182,7 @@ test.describe('photos', () => {
     await openPlace(page, ID);
     await expect.poll(() => page.evaluate(() => window.LDP_AUTH.signedIn())).toBe(true);
     await strip(page).locator('input[type=file]').setInputFiles({ name: 'x.heic', mimeType: 'image/heic', buffer: Buffer.from('not a picture') });
-    await strip(page).getByRole('button', { name: 'Upload' }).click();
+    await agreeTerms(page); await strip(page).getByRole('button', { name: 'Upload' }).click();
     await expect(strip(page)).toContainText("isn't supported");
     expect(backend.files.size).toBe(0);
   });
@@ -217,7 +217,7 @@ test.describe('adding a place', () => {
     await form(page).locator('label', { hasText: 'Water' }).click();
     await form(page).getByLabel('Description').fill('Two gates');
     await form(page).locator('input[type=file]').setInputFiles(picture(3));
-    await form(page).getByRole('button', { name: 'Add place' }).click();
+    await agreeTerms(page); await form(page).getByRole('button', { name: 'Add place' }).click();
     await expect(toast(page)).toContainText('once it is approved');
     await expect(details(page)).toContainText('Secret <b>garden</b>');
     await expect(details(page)).toContainText('Waiting for approval');

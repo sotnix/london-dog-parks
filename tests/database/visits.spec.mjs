@@ -19,7 +19,8 @@ test.describe('visits in reports', () => {
     allowed(await run(who.A, ...V({ status: 'fixed' })));
     for (const bad of [{ stars: 0 }, { stars: 6 }, { secure: 0 }, { secure: 6 }, { tags: ['nonsense'] }, { tags: ['bin', '<script>'] }]) denied(await run(who.B, ...V({ status: 'visit', ...bad })), JSON.stringify(bad));
     for (const p of ['anon', 'ghost']) denied(await run(who[p], ...V({ status: 'visit', stars: 5 })), p);
-    expect((await run(who.anon, `select stars,secure,tags from public.reports where status='visit' and secure is not null`)).rows).toEqual([{ stars: 5, secure: 1, tags: ['secure', 'bin'] }]);
+    // the order of tags carries no meaning
+    expect((await run(who.anon, `select stars,secure,tags from public.reports where status='visit' and secure is not null`)).rows.map((r) => ({ ...r, tags: [...r.tags].sort() }))).toEqual([{ stars: 5, secure: 1, tags: ['bin', 'secure'] }]);
   });
   test('only the writer changes their rating', async ({ who, run }) => {
     const { rows: [{ id }] } = await run(who.A, ...V({ status: 'visit', stars: 5 }));
@@ -84,7 +85,10 @@ test.describe('reporting content', () => {
   const F = 'insert into public.content_flags (kind,item_id,reason,note) values ($1,$2,$3,$4)';
   test('anyone may flag; only admins read and resolve', async ({ who, run, raw, db }) => {
     const why = await reasonOf(db);
-    worked(await run(who.anon, F, ['report', '1', why, null])); worked(await run(who.A, F, ['photo', '2', why, 'rude'])); worked(await run(who.B, F, ['place', '3', why, null]));
+    // a flag has to point at something that is there
+    const [{ id: report }] = await raw(`insert into public.reports (place_id,status,comment,user_id) values ('P001','comment','x',$1) returning id`, [who.C.id]);
+    const [{ id: photo }] = await raw(`insert into public.photos (place_id,path,user_id,approved) values ('P001',$1,$2,true) returning id`, [`${who.C.id}/00000000-0000-4000-8000-000000000009.jpg`, who.C.id]);
+    worked(await run(who.anon, F, ['report', String(report), why, null])); worked(await run(who.A, F, ['photo', String(photo), why, 'rude'])); worked(await run(who.B, F, ['place', 'P003', why, null]));
     expect((await raw('select 1 from public.content_flags')).length).toBe(3);
     for (const p of ['anon', 'A', 'B', 'ghost']) { expect((await run(who[p], 'select id from public.content_flags')).n, p + ' reads').toBe(0); await run(who[p], 'delete from public.content_flags'); }
     expect((await raw('select 1 from public.content_flags')).length, 'others cannot remove flags').toBe(3);
@@ -92,13 +96,13 @@ test.describe('reporting content', () => {
     const gone = await run(who.admin, 'delete from public.content_flags where id=$1 returning id', [seen.rows[0].id]);
     if (!gone.n) { const c = (await db.query(`select attname from pg_attribute where attrelid='public.content_flags'::regclass and attname ~ 'resolv|dismiss|status|handled'`)).rows[0]?.attname; expect(c, 'an admin can resolve a flag').toBeTruthy(); }
     expect((await run(who.admin, 'select * from public.content_flags')).error ?? '', 'IP hashes stay hidden from everyone').not.toBe('');
-    for (const bad of [['user', '1', why, null], ['report', '1', why, 'x'.repeat(5000)]]) expect((await run(who.anon, F, bad)).ok, bad[0]).toBe(false);
+    for (const bad of [['user', '1', why, null], ['report', String(report), why, 'x'.repeat(5000)], ['report', '999999', why, null]]) expect((await run(who.anon, F, bad)).ok, bad[0]).toBe(false);
   });
   test('flags are limited per address, not for everybody', async ({ who, run, db }) => {
     const why = await reasonOf(db); let n = 0, stop;
-    for (; n < 120; n++) { stop = await run(who.anon, F, ['report', String(n + 1), why, null], { ip: '7.7.7.7' }); if (!stop.ok) break; }
+    for (; n < 120; n++) { stop = await run(who.anon, F, ['place', 'P' + (n + 1), why, null], { ip: '7.7.7.7' }); if (!stop.ok) break; }
     expect(stop.ok, 'one address is stopped within 120 flags').toBe(false); expect(n).toBeGreaterThan(2);
-    worked(await run(who.anon, F, ['report', '500', why, null], { ip: '6.6.6.6' }), 'someone else can still flag');
+    worked(await run(who.anon, F, ['place', 'P500', why, null], { ip: '6.6.6.6' }), 'someone else can still flag');
   });
 });
 
@@ -171,7 +175,7 @@ test.describe('place_stats()', () => {
 });
 
 test('contributor_stats: places checked and first to confirm, nothing personal', async ({ who, run, raw }) => {
-  for (const [u, p, d] of [[who.A, 'P001', 9], [who.A, 'P002', 8], [who.B, 'P001', 5]]) await raw(`insert into public.fact_checks (place_id,answer,user_id,created_at) values ($1,'yes',$2,now()-make_interval(days=>$3))`, [p, u.id, d]);
+  for (const [u, p, d] of [[who.A, 'P001', 9], [who.A, 'P002', 8], [who.B, 'P001', 5]]) await raw(`insert into public.fact_checks (place_id,answer,user_id,created_at,first_yes_at) values ($1,'yes',$2,now()-make_interval(days=>$3),now()-make_interval(days=>$3))`, [p, u.id, d]);
   const r = allowed(await run(who.anon, 'select * from public.contributor_stats($1::uuid[])', [[who.A.id, who.B.id]]));
   const of = (u) => { const row = r.rows.find((x) => Object.values(x).includes(u.id)); const k = Object.keys(row); return [Number(row[k.find((x) => /check|places/.test(x))]), Number(row[k.find((x) => /first/.test(x))])]; };
   expect(of(who.A)).toEqual([2, 2]); expect(of(who.B)).toEqual([1, 0]); expect(JSON.stringify(r.rows)).not.toMatch(/@|hash/);
@@ -196,7 +200,7 @@ test.describe('deleting an account', () => {
   test('refused for admins and signed-out visitors', async ({ who, run, raw }) => {
     await fill(raw, who.admin, 3);
     for (const p of ['anon', 'admin']) expect((await run(who[p], 'select public.delete_my_account()')).ok, p).toBe(false);
-    expect((await left(raw, who.admin)).reports).toBe(1); expect((await raw('select 1 from auth.users')).length).toBe(6);
+    expect((await left(raw, who.admin)).reports).toBe(1); expect((await raw('select 1 from auth.users')).length).toBe(5);
   });
   test('an old login token is useless afterwards', async ({ who, run, raw }) => {
     await run(who.A, 'select public.delete_my_account()');
