@@ -2,9 +2,15 @@
 
 GitHub Actions (`.github/workflows/test.yml`) runs these on every pull request, every push to `main`, daily at 06:00 UTC, and from the Actions tab ("Run workflow").
 
-- **Website**: `web.spec.mjs` runs the app in Chrome at desktop size and as a Pixel 7 phone.
-- **Android app**: `android-smoke.mjs` builds the real APK, boots a Pixel 7 emulator (Android 14), installs the app and drives its WebView with Playwright. It runs the same checks plus Android-only ones: cold start time, the system Back button, location ("Near me"), crashes in logcat.
-- Both share `checks.mjs`: map and list load, the "Fully enclosed" filter only lists fully enclosed places, search suggests "Battersea Park" and sorts by distance, place details open and close, a layout audit (tap targets, overflow), and no JavaScript errors.
+| Where | What |
+|---|---|
+| `data/` | the data files and place pages: ids, slugs, safety numbers against a by-hand reading of the fence text (`hand-read.mjs`), outlines, rebuilds give identical files |
+| `database/` | the real `setup/*.sql` on a local Postgres (PGlite): what signed-out visitors, two users, an old anonymous account and an admin can and cannot do |
+| `site/` | the website at desktop and Pixel 7 size. `map`, `community` and `admin` cover what worked before 2027; `map-features`, `visits` and `pages` cover `docs/features-spec.md` |
+| `web.spec.mjs` | a short check of the files packed into the Android app |
+| `android-smoke.mjs` | the real APK on an emulator: start-up, Back button, location, crashes |
+
+The website tests never contact the live database. `lib/backend.mjs` is a small local Supabase (database, sign-in, photo storage) using the same SQL, and each test starts with it empty.
 
 Results go to the run page summary and to the **test-report** release (`summary.md`, JSON results, screenshots).
 
@@ -13,6 +19,7 @@ Run locally:
 ```sh
 (cd android-app && npm ci && node prepare-www.mjs)
 cd tests && npm ci && npx playwright install chromium
-npx playwright test                 # website
-node android-smoke.mjs path/to.apk  # with an emulator running or a phone plugged in (adb devices)
+PORT=4304 npx playwright test --trace off        # everything (also uses PORT + 1)
+npx playwright test --trace off site/map.spec.mjs --project phone
+node android-smoke.mjs path/to.apk               # with an emulator running or a phone plugged in (adb devices)
 ```
